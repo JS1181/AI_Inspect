@@ -69,7 +69,8 @@ def test_finalize_expected_frames_mismatch(st, tmp_path):
     with pytest.raises(ValueError):
         st.finalize_scan(sid, expected_frames=24)
     side = json.loads((tmp_path / "dev1" / "sess1" / sid / "scan.json").read_text())
-    assert side["scan"]["status"] == "incomplete"
+    assert side["scan"]["status"] == "failed"
+    assert "3 frames saved, expected 24" in side["scan"]["failure_reason"]
     st.finalize_scan(sid, expected_frames=3)  # matching count completes
     assert st._db.execute("SELECT status FROM scan").fetchone()[0] == "complete"
 
@@ -110,3 +111,18 @@ def test_schema_version_mismatch_on_open(tmp_path):
     db.close()
     with pytest.raises(RuntimeError):
         Storage(tmp_path)
+
+
+def test_fail_scan_keeps_partial_frames(st, tmp_path):
+    sid = _scan(st, n=2)
+    st.fail_scan(sid, "camera gone")
+    side = json.loads((tmp_path / "dev1" / "sess1" / sid / "scan.json").read_text())
+    assert side["scan"]["status"] == "failed"
+    assert side["scan"]["failure_reason"] == "camera gone"
+    assert [f["angle_idx"] for f in side["frames"]] == [0, 1]
+    assert st._db.execute("SELECT status FROM scan").fetchone()[0] == "failed"
+
+
+def test_fail_scan_unknown_keyerror(st):
+    with pytest.raises(KeyError):
+        st.fail_scan("nope", "x")

@@ -120,14 +120,30 @@ class Storage:
 
     def finalize_scan(self, scan_id: str, expected_frames: int | None = None) -> None:
         """Write scan.json and mark complete. If expected_frames is given and the frame count
-        differs, mark the scan 'incomplete', still write the sidecar, then raise ValueError."""
-        scan_dir = self._scan_dir(scan_id)  # KeyError for unknown scan_id
+        differs, the scan is failed (reason recorded in the sidecar) and ValueError is raised."""
+        n = self._frame_count(scan_id)  # KeyError for unknown scan_id
+        if expected_frames is not None and n != expected_frames:
+            reason = f"{n} frames saved, expected {expected_frames}"
+            self.fail_scan(scan_id, reason)
+            raise ValueError(f"scan {scan_id}: {reason}")
+        self._close_scan(scan_id, "complete", None)
+
+    def fail_scan(self, scan_id: str, reason: str) -> None:
+        """Mark status='failed' and write scan.json with the frames saved so far plus reason."""
+        self._frame_count(scan_id)  # KeyError for unknown scan_id
+        self._close_scan(scan_id, "failed", reason)
+
+    def _frame_count(self, scan_id: str) -> int:
+        self._scan_dir(scan_id)
+        return self._db.execute("SELECT COUNT(*) FROM frame WHERE scan_id=?",
+                                (scan_id,)).fetchone()[0]
+
+    def _close_scan(self, scan_id: str, status: str, reason: str | None) -> None:
+        scan_dir = self._scan_dir(scan_id)
         frames = [dict(r) for r in self._db.execute(
             "SELECT angle_idx, path, commanded_deg, reported_deg, timestamp FROM frame"
             " WHERE scan_id=? ORDER BY angle_idx", (scan_id,))]
         pose = [{k: f[k] for k in ("angle_idx", "commanded_deg", "reported_deg")} for f in frames]
-        short = expected_frames is not None and len(frames) != expected_frames
-        status = "incomplete" if short else "complete"
         with self._db:
             self._db.execute(
                 "UPDATE scan SET status=?, turntable_pose_json=? WHERE scan_id=?",
@@ -137,12 +153,12 @@ class Storage:
             " WHERE s.scan_id=?", (scan_id,)).fetchone()
         scan = dict(row)
         scan["turntable_pose"] = json.loads(scan.pop("turntable_pose_json"))
+        if reason is not None:  # no DB column in schema v1; reason lives in the sidecar
+            scan["failure_reason"] = reason
         sidecar = {"schema_version": SCHEMA_VERSION, "scan": scan, "frames": frames}
         tmp = scan_dir / "scan.json.tmp"
         tmp.write_text(json.dumps(sidecar, indent=2), encoding="utf-8")
         os.replace(tmp, scan_dir / "scan.json")  # atomic: never a half-written sidecar
-        if short:
-            raise ValueError(f"scan {scan_id} has {len(frames)} frames, expected {expected_frames}")
 
     def _scan_dir(self, scan_id: str) -> Path:
         row = self._db.execute(
