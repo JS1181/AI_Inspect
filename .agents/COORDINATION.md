@@ -18,11 +18,13 @@ J6 Push feat/integration; write numbers to .agents/questions/jetson.md; update T
 J7 Re-read this file. If nothing new: DONE.
 Reserve ($22): ask first.
 
-## Queue: laptop-a2 (branch feat/main-config)  STATUS: DONE (merged)
+## Queue: laptop-a2 (branch feat/main-config)  STATUS: GO (fix round F)
+F-A2 branch feat/storage-hardening, edit only src/ai_inspect/storage/**, tests/test_storage.py: (1) finalize_scan refuses/flags when frame count != expected (add optional expected_frames arg; default keeps current behaviour so contract holds); (2) finalize/save_frame unknown scan_id both raise KeyError; (3) plain INSERT, duplicate idx raises; (4) atomic scan.json (temp + os.replace); (5) sanitize device_id/session_id for dir names; (6) schema_version check on open. Tests for each. pytest, push, report in questions/laptop-a2.md. No contract change; if one is needed, ask.
 M1 git pull; edit only src/ai_inspect/__main__.py (+tests/test_gui.py if needed) to use ai_inspect.config.load_config/build_orchestrator instead of hardcoded mocks. M2 pytest, push, report in .agents/questions/laptop-a2.md. DONE after M2.
 ## Queue: reviewer (T8)  STATUS: GO
 R1 git pull main. Review all code on main (src/, tests/, scripts/) vs docs/contracts.md and A1-A4: correctness, contract deviations, Windows/aarch64 portability, missing tests for risky paths (orchestrator error/homing, storage integrity), unneeded complexity. Findings only, file:line, severity-ranked. Do not edit code.
 R2 Write tech-debt register to .agents/planning/DEBT.md (only file you may edit) plus findings to .agents/questions/reviewer.md. Include: unverified Zebra brand file, A1 margin 3-6 s, PAT on Jetson, BLE reported_deg is a firmware counter. Push, log /cost or UNKNOWN. DONE after R2.
-## Queue: laptop-a1  STATUS: IDLE
+## Queue: laptop-a1 (branch feat/tests-hardening)  STATUS: GO (fix round F)
+F-A1 tests only (no src edits): tests/test_revopoint.py (fake BleakClient: _wrap180, 345->0 wrap, _amove stable/timeout/STOP, tolerance skip, notify vs read fallback) and orchestrator error-path tests in tests/test_orchestrator.py (connect failure, rotate_to TurntableError mid-scan, camera.open failure, cleanup order home->turntable.close->camera.close). If a test exposes a src bug, write it to .agents/questions/laptop-a1.md, do not fix. pytest, push, report.
 ## Queue: fiscal-controller  STATUS: WAIT for PM figures (log: .agents/usage/fiscal-controller.log)
 ## HALT: not set
