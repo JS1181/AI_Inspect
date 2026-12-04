@@ -1,0 +1,12 @@
+# Prompt Reviewer: air-reviewer (T8)
+
+**Machine:** PC/laptop | **Agent:** air-reviewer | **Model/effort:** Sonnet 5.5 / Low (Medium if the diff is large) | **Budget:** $15 | **Branch:** none (read-only)
+Start only after T7 is merged to main.
+
+```
+Project AI_Inspect, repo https://github.com/JS1181/AI_Inspect. Run `git pull`.
+Read .agents/planning/INTAKE.md, TASKS.md and docs/contracts.md. Review all code on main (src/, tests/, scripts/) against docs/contracts.md and acceptance A1-A4.
+Report findings only, file:line, severity-ranked: correctness bugs, contract deviations, Windows/aarch64 portability problems, missing tests for risky code (orchestrator error/homing paths, storage integrity), unneeded complexity.
+Also write a short technical-debt register (shortcuts, TODOs such as the unverified Zebra brand file, camera abstraction gaps) to .agents/planning/DEBT.md. That is the only file you may edit.
+Do not fix code, and do not review deferred scope (security, SOP, Power BI, Stage 2). Keep the report compact.
+```
