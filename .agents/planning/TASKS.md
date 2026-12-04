@@ -43,3 +43,4 @@ Change control: scope/target changes go to PM; material ones to user.
 - Cost note: timed polling loops were tried and dropped (not working, token cost).
 - Status 2026-12-04: T2 merged. Arithmetic only, not a measurement: 24 x (1.35 s step + 0.5 s settle) ~ 44 s, under the 60 s A1 target; real timed run is T7. T6 merged after user approved the storage/base.py check_same_thread=False edit.
 - Status 2026-12-04: T7 merged. Open: __main__.py hardcodes mocks; 3-line change to use config.build_orchestrator approved by PM, assigned to T6 owner (A2). A1 margin only 3-6 s under 60 s. Jetson PAT in ~/.git-credentials: user to revoke at end.
+- Status 2026-12-04: feat/main-config merged (18 tests pass on main). T8 reviewer started (GO).
