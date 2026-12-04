@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import secrets
 import sqlite3
 from dataclasses import dataclass
@@ -35,6 +37,19 @@ CREATE TABLE IF NOT EXISTS frame(
 """
 
 
+_SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+_WIN_RESERVED = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?", re.I)
+
+
+def _check_id(kind: str, value: str) -> str:
+    """IDs become directory names: reject separators, '..', reserved Windows names, etc."""
+    if (not isinstance(value, str) or not _SAFE_ID.fullmatch(value)
+            or value.endswith(".") or _WIN_RESERVED.fullmatch(value)):
+        raise ValueError(f"invalid {kind} {value!r}: use 1-128 chars of [A-Za-z0-9._-], "
+                         "starting alphanumeric")
+    return value
+
+
 @dataclass
 class FrameMeta:
     angle_idx: int
@@ -54,8 +69,13 @@ class Storage:
         self._db = sqlite3.connect(self.root / DB_NAME, check_same_thread=False)  # GUI scans run in a worker thread; one scan at a time
         self._db.row_factory = sqlite3.Row
         self._db.executescript(_DDL)
-        if self._db.execute("SELECT 1 FROM schema_version").fetchone() is None:
+        versions = [r[0] for r in self._db.execute("SELECT version FROM schema_version")]
+        if not versions:
             self._db.execute("INSERT INTO schema_version VALUES(?)", (SCHEMA_VERSION,))
+        elif versions != [SCHEMA_VERSION]:
+            self._db.close()
+            raise RuntimeError(f"unsupported schema_version {versions} in {DB_NAME} "
+                               f"(this code supports {SCHEMA_VERSION}); migrate first")
         self._db.commit()
 
     def close(self) -> None:
@@ -63,6 +83,8 @@ class Storage:
 
     def create_scan(self, device_id: str, session_id: str, stage: str,
                     cycle: int, camera_id: str) -> str:
+        _check_id("device_id", device_id)
+        _check_id("session_id", session_id)
         now = _now()
         scan_id = f"scan_{now:%Y%m%dT%H%M%S}_{secrets.token_hex(2)}"
         with self._db:
@@ -81,37 +103,46 @@ class Storage:
         return scan_id
 
     def save_frame(self, scan_id: str, idx: int, img: np.ndarray, meta: FrameMeta) -> Path:
+        """Duplicate (scan_id, idx) raises sqlite3.IntegrityError; the file is untouched then."""
         path = self._scan_dir(scan_id) / f"frame_{idx:02d}.png"
         ok, buf = cv2.imencode(".png", img)  # imencode+write: safe for non-ASCII Windows paths
         if not ok:
             raise ValueError(f"PNG encode failed for frame {idx}")
-        path.write_bytes(buf.tobytes())
         rel = path.relative_to(self.root).as_posix()
-        with self._db:
+        with self._db:  # row first: a duplicate aborts before the file is overwritten
             self._db.execute(
-                "INSERT OR REPLACE INTO frame(scan_id, angle_idx, path, commanded_deg,"
+                "INSERT INTO frame(scan_id, angle_idx, path, commanded_deg,"
                 " reported_deg, timestamp) VALUES(?,?,?,?,?,?)",
                 (scan_id, meta.angle_idx, rel, meta.commanded_deg, meta.reported_deg,
                  meta.timestamp))
+            path.write_bytes(buf.tobytes())  # failure here rolls the row back
         return path
 
-    def finalize_scan(self, scan_id: str) -> None:
+    def finalize_scan(self, scan_id: str, expected_frames: int | None = None) -> None:
+        """Write scan.json and mark complete. If expected_frames is given and the frame count
+        differs, mark the scan 'incomplete', still write the sidecar, then raise ValueError."""
+        scan_dir = self._scan_dir(scan_id)  # KeyError for unknown scan_id
         frames = [dict(r) for r in self._db.execute(
             "SELECT angle_idx, path, commanded_deg, reported_deg, timestamp FROM frame"
             " WHERE scan_id=? ORDER BY angle_idx", (scan_id,))]
         pose = [{k: f[k] for k in ("angle_idx", "commanded_deg", "reported_deg")} for f in frames]
+        short = expected_frames is not None and len(frames) != expected_frames
+        status = "incomplete" if short else "complete"
         with self._db:
             self._db.execute(
-                "UPDATE scan SET status='complete', turntable_pose_json=? WHERE scan_id=?",
-                (json.dumps(pose), scan_id))
+                "UPDATE scan SET status=?, turntable_pose_json=? WHERE scan_id=?",
+                (status, json.dumps(pose), scan_id))
         row = self._db.execute(
             "SELECT s.*, t.device_id FROM scan s JOIN test_session t USING(session_id)"
             " WHERE s.scan_id=?", (scan_id,)).fetchone()
         scan = dict(row)
         scan["turntable_pose"] = json.loads(scan.pop("turntable_pose_json"))
         sidecar = {"schema_version": SCHEMA_VERSION, "scan": scan, "frames": frames}
-        (self._scan_dir(scan_id) / "scan.json").write_text(
-            json.dumps(sidecar, indent=2), encoding="utf-8")
+        tmp = scan_dir / "scan.json.tmp"
+        tmp.write_text(json.dumps(sidecar, indent=2), encoding="utf-8")
+        os.replace(tmp, scan_dir / "scan.json")  # atomic: never a half-written sidecar
+        if short:
+            raise ValueError(f"scan {scan_id} has {len(frames)} frames, expected {expected_frames}")
 
     def _scan_dir(self, scan_id: str) -> Path:
         row = self._db.execute(
