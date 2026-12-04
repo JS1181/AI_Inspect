@@ -8,6 +8,8 @@ Environment variables (all optional; defaults give a fully mocked app):
   AI_INSPECT_CAMERA_INDEX V4L2/OpenCV index          (default 0)
   AI_INSPECT_CAMERA_WIDTH / _HEIGHT                  (default 640 x 480)
   AI_INSPECT_SETTLE_S    settle delay after a move   (default 0.5)
+  AI_INSPECT_TILTS       comma-separated tilt levels (default 0 = one ring, for mock tests)
+                         production sweep: AI_INSPECT_TILTS=-30,0,30 (72 frames)
   AI_INSPECT_ROOT        data root                   (default ./data)
 
 Headless run (no GUI), prints timing and poses:
@@ -39,13 +41,21 @@ class AppConfig:
     camera_width: int = 640
     camera_height: int = 480
     settle_s: float = 0.5
-    frames: int = 24
+    frames: int = 24  # per ring
+    tilts: tuple[float, ...] = (0.0,)
     root: Path = Path("data")
 
 
 def _opt(env: Mapping[str, str], key: str, cast, default):
     raw = env.get(key)
     return default if raw in (None, "") else cast(raw)
+
+
+def _tilts(raw: str) -> tuple[float, ...]:
+    tilts = tuple(float(x) for x in raw.split(",") if x.strip())
+    if not tilts or any(not -30.0 <= t <= 30.0 for t in tilts):
+        raise ValueError(f"AI_INSPECT_TILTS must be levels within [-30, 30], got {raw!r}")
+    return tilts
 
 
 def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
@@ -60,6 +70,7 @@ def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
         camera_width=_opt(env, "AI_INSPECT_CAMERA_WIDTH", int, d.camera_width),
         camera_height=_opt(env, "AI_INSPECT_CAMERA_HEIGHT", int, d.camera_height),
         settle_s=_opt(env, "AI_INSPECT_SETTLE_S", float, d.settle_s),
+        tilts=_opt(env, "AI_INSPECT_TILTS", _tilts, d.tilts),
         root=_opt(env, "AI_INSPECT_ROOT", Path, d.root),
     )
 
@@ -83,7 +94,7 @@ def build_camera(cfg: AppConfig) -> Camera:
 
 
 def build_orchestrator(cfg: AppConfig) -> ScanOrchestrator:
-    scan_cfg = ScanConfig(frames=cfg.frames, settle_s=cfg.settle_s, root=cfg.root)
+    scan_cfg = ScanConfig(frames=cfg.frames, settle_s=cfg.settle_s, root=cfg.root, tilts=cfg.tilts)
     return ScanOrchestrator(build_turntable(cfg), build_camera(cfg), Storage(cfg.root), scan_cfg)
 
 
@@ -110,7 +121,7 @@ def _main() -> None:
         return
     t0 = time.monotonic()
     scan_id = orch.run(a.device, a.session, "baseline", 0)
-    print(f"scan {scan_id}: {cfg.frames} frames in {time.monotonic() - t0:.1f}s "
+    print(f"scan {scan_id}: {len(cfg.tilts) * cfg.frames} frames in {time.monotonic() - t0:.1f}s "
           f"(turntable={cfg.turntable}, camera={cfg.camera}, settle={cfg.settle_s}s)")
 
 

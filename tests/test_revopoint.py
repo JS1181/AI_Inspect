@@ -7,6 +7,16 @@ from ai_inspect.turntable.base import TurntableError
 from ai_inspect.turntable.revopoint import RevopointTurntable, _wrap180
 
 
+class _RT(RevopointTurntable):
+    """Stub the tilt methods (Turntable v0.3) until the Revopoint driver implements them (J-sweep)."""
+
+    def tilt_to(self, deg):
+        raise NotImplementedError
+
+    def tilt_home(self):
+        raise NotImplementedError
+
+
 class FakeClient:
     """Fake BleakClient. Models the firmware's cumulative counter.
 
@@ -55,7 +65,7 @@ def make(counter=0.0, **kw):
     drv_kw = dict(poll_s=0.0, reply_delay_s=0.0, reply_timeout_s=0.05, start_timeout_s=0.2, move_timeout_s=0.5)
     client_kw = {k: kw.pop(k) for k in ("step", "frozen", "stop_at") if k in kw}
     drv_kw.update(kw)
-    tt = RevopointTurntable(**drv_kw)
+    tt = _RT(**drv_kw)
     tt._replies = None
     client = FakeClient(tt, counter, **client_kw)
     tt._client = client
@@ -185,7 +195,7 @@ def test_rotate_to_rejects_out_of_range():
 
 
 def test_rotate_to_not_connected_raises():
-    tt = RevopointTurntable()
+    tt = _RT()
     tt._pos = 0.0
     with pytest.raises(TurntableError, match="not connected"):
         tt.rotate_to(15.0)
@@ -247,7 +257,7 @@ async def _noop_write(*a, **k):
 
 
 def test_write_without_connection_raises():
-    tt = RevopointTurntable()
+    tt = _RT()
     with pytest.raises(TurntableError, match="connection lost"):
         asyncio.run(tt._awrite("+CT,STOP;"))
 

@@ -29,3 +29,13 @@ class Turntable(ABC):
     @abstractmethod
     def rotate_to(self, deg: float) -> PoseResult:
         """Absolute move, blocks until motion complete. deg in [0, 360)."""
+
+    @abstractmethod
+    def tilt_to(self, deg: float) -> PoseResult:
+        """Absolute tilt, blocks until motion complete. deg in [-30, 30].
+
+        Independent of rotation; reported_deg is None if the hardware gives no feedback."""
+
+    @abstractmethod
+    def tilt_home(self) -> None:
+        """Tilt to 0 deg."""
