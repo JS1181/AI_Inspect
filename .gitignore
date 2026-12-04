@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.idea/workspace.xml
+.idea/shelf/
+# captured data stays local; sync via server later
+data/
+*.db
+.idea/
