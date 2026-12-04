@@ -48,3 +48,5 @@ Change control: scope/target changes go to PM; material ones to user.
 - Status 2026-12-04: fix round F merged (storage hardening, fail_scan, camera_id, always-home, +revopoint/orchestrator tests); 78 tests pass on main. Jetson HW re-run after these code changes not yet done (A1/A2/A4 numbers pre-date them).
 - 2026-12-04 user request: sweep the turntable tilt axis as well as rotation. New scope vs Stage 1 intake. T9 (Jetson tilt spike) queued; contracts v0.3 + orchestrator/storage changes pending user answers on tilt levels, frame count, time target.
 - Decision 2026-12-04 (user): tilt sweep -30/0/+30, 72 frames, A1 target raised to 180 s; user accepted tilt safety risk. Contracts v0.3 issued. Tasks T9 (spike), T-A2, T-A1, J-sweep in COORDINATION.md. Previous HW numbers (24 frames 54-57 s) are single-ring baseline.
+- 2026-12-04 (user): CV60 is the USB series. Research docs docs/research/cv60-multicam.md and vision-and-3d.md merged as DRAFTS; Stage 2/3 + CV60 spike + multi-camera work ON HOLD (no dispatch, no verification pass) until the user lifts it.
+

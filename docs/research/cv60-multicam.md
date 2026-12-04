@@ -1,3 +1,5 @@
+> **DRAFT (2026-12-04).** Desk research on public Zebra pages; no hardware tested. User confirmed the camera is the USB series; USB3 Vision vs UVC still UNKNOWN. On hold per user.
+
 # Zebra CV60-AS09MU-000W: integration and 3-camera rig (research, 2026-12-04)
 
 Status: desk research from public Zebra pages only; no hardware tested. Confidence: H/M/L. UNKNOWN = no evidence found.

@@ -1,3 +1,5 @@
+> **DRAFT, UNVERIFIED (2026-12-04).** Written from model knowledge; no web searches were run. Licences, versions, Thor compatibility and sources must be verified before use. On hold per user.
+
 # Research: Stage 2 vision and Stage 3 3D (v0.1, 2026-12-04)
 
 Status: RESEARCH, not a decision. Inputs: .agents/planning/INTAKE.md, docs/contracts.md v0.3. DEBT.md does not exist on this branch.
