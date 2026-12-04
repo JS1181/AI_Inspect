@@ -27,8 +27,11 @@ class ScanOrchestrator:
             on_progress: Callable[[int, int], None] | None = None) -> str:
         tt, cam, cfg = self.turntable, self.camera, self.cfg
         step = 360.0 / cfg.frames
+        scan_id: str | None = None
+        connected = False
         try:
             tt.connect()
+            connected = True
             cam.open()
             scan_id = self.storage.create_scan(device_id, session_id, stage, cycle, cam.camera_id)
             for i in range(cfg.frames):
@@ -42,15 +45,25 @@ class ScanOrchestrator:
                     reported_deg=pose.reported_deg, timestamp=frame.timestamp))
                 if on_progress:
                     on_progress(i + 1, cfg.frames)
-            self.storage.finalize_scan(scan_id)
+            self.storage.finalize_scan(scan_id, expected_frames=cfg.frames)
             return scan_id
+        except BaseException as exc:  # incl. KeyboardInterrupt: mark the scan failed, then re-raise
+            if scan_id is not None:
+                try:
+                    self.storage.fail_scan(scan_id, f"{type(exc).__name__}: {exc}")
+                except Exception:
+                    log.exception("fail_scan failed for %s", scan_id)
+            raise
         finally:
-            self._cleanup()
+            self._cleanup(connected)
 
-    def _cleanup(self) -> None:
-        """Best-effort home, then close both devices; never mask the original error."""
-        for name, fn in (("home", self.turntable.home), ("turntable.close", self.turntable.close),
-                         ("camera.close", self.camera.close)):
+    def _cleanup(self, connected: bool) -> None:
+        """Best-effort home (only if the turntable connected), then close both devices.
+
+        Never masks the original error."""
+        steps = [("home", self.turntable.home)] if connected else []
+        steps += [("turntable.close", self.turntable.close), ("camera.close", self.camera.close)]
+        for name, fn in steps:
             try:
                 fn()
             except Exception:

@@ -1,15 +1,18 @@
 import logging
 
+import numpy as np
 import pytest
 
-from ai_inspect.camera import CameraError, MockCamera
+from ai_inspect.camera import Camera, CameraError, Frame, MockCamera
 from ai_inspect.orchestrator import ScanConfig, ScanOrchestrator
+from ai_inspect.storage import Storage
 from ai_inspect.turntable import MockTurntable, TurntableError
 
 
 class FakeStorage:
     def __init__(self):
-        self.frames, self.finalized, self.created = [], [], []
+        self.frames, self.finalized, self.created, self.failed = [], [], [], []
+        self.expected = []
 
     def create_scan(self, device_id, session_id, stage, cycle, camera_id):
         self.created.append((device_id, session_id, stage, cycle, camera_id))
@@ -19,8 +22,12 @@ class FakeStorage:
         self.frames.append((scan_id, idx, img, meta))
         return f"frame_{idx:02d}.png"
 
-    def finalize_scan(self, scan_id):
+    def finalize_scan(self, scan_id, expected_frames=None):
         self.finalized.append(scan_id)
+        self.expected.append(expected_frames)
+
+    def fail_scan(self, scan_id, reason):
+        self.failed.append((scan_id, reason))
 
 
 def raiser(exc):
@@ -130,7 +137,9 @@ def test_connect_failure_closes_everything_and_creates_no_scan():
     orch, st = make(tt, cam)
     with pytest.raises(TurntableError, match="no ble"):
         orch.run("d", "s", "pre", 0)
-    assert "cam.open" not in events and "cam.close" in events and "tt.close" in events
+    assert "cam.open" not in events and "tt.home" not in events  # never connected: no home
+    assert events.count("tt.close") == 1 and events.count("cam.close") == 1
+    assert st.failed == []
     assert st.created == [] and st.frames == [] and st.finalized == []
 
 
@@ -188,3 +197,140 @@ def test_home_failure_still_closes_both_in_order():
     orch, _ = make(tt, cam, frames=2)
     orch.run("d", "s", "pre", 0)  # scan succeeded; cleanup errors are only logged
     assert events == ["tt.close", "cam.close"]
+
+
+# ---- contract v0.2 (F-A1b) --------------------------------------------------------
+class MinimalCamera(Camera):
+    """Smallest possible non-Mock adapter (stand-in for the CV60): only the interface."""
+
+    def __init__(self):
+        self.log = []
+
+    @property
+    def camera_id(self):
+        return "cv60-stub"
+
+    def open(self):
+        self.log.append("open")
+
+    def close(self):
+        self.log.append("close")
+
+    def flush(self):
+        self.log.append("flush")
+
+    def grab(self):
+        return Frame(np.zeros((4, 4, 3), np.uint8), 1.0, self.camera_id)
+
+
+def test_camera_id_is_abstract_property():
+    class NoId(Camera):
+        open = close = flush = grab = lambda self: None
+
+    with pytest.raises(TypeError):
+        NoId()
+    assert MockCamera("x").camera_id == "x"
+
+
+def test_non_mock_camera_adapter_runs_unchanged_orchestrator():
+    cam = MinimalCamera()
+    orch, st = make(cam=cam, frames=24)
+    orch.run("d", "s", "pre", 0)
+    assert st.created[0][4] == "cv60-stub" and len(st.frames) == 24
+    assert cam.log[0] == "open" and cam.log[-1] == "close" and cam.log.count("flush") == 24
+
+
+def test_success_finalizes_with_expected_frames_and_never_fails():
+    orch, st = make(frames=6)
+    orch.run("d", "s", "pre", 0)
+    assert st.expected == [6] and st.failed == []
+
+
+def test_error_mid_scan_calls_fail_scan_with_reason():
+    tt = MockTurntable()
+    orig, n = tt.rotate_to, {"c": 0}
+
+    def flaky(deg):
+        n["c"] += 1
+        if n["c"] == 4:
+            raise TurntableError("link dropped")
+        return orig(deg)
+
+    tt.rotate_to = flaky
+    orch, st = make(tt)
+    with pytest.raises(TurntableError):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.failed) == 1 and st.failed[0][0] == "scan_1"
+    assert "TurntableError" in st.failed[0][1] and "link dropped" in st.failed[0][1]
+    assert st.finalized == [] and not tt.connected
+
+
+def test_fail_scan_error_does_not_mask_original_and_still_cleans_up():
+    tt, cam = MockTurntable(), MockCamera()
+    cam.grab = raiser(CameraError("orig"))
+    orch, st = make(tt, cam)
+    st.fail_scan = raiser(RuntimeError("db gone"))
+    with pytest.raises(CameraError, match="orig"):
+        orch.run("d", "s", "pre", 0)
+    assert not tt.connected and not cam.is_open
+
+
+def test_keyboard_interrupt_fails_scan_and_cleans_up():
+    tt, cam = MockTurntable(), MockCamera()
+    cam.grab = raiser(KeyboardInterrupt())
+    orch, st = make(tt, cam)
+    with pytest.raises(KeyboardInterrupt):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.failed) == 1 and not tt.connected and tt.calls[-1] == ("home", None)
+
+
+def test_finalize_count_mismatch_ends_failed_and_cleans_up():
+    orch, st = make(frames=3)
+
+    def bad_finalize(scan_id, expected_frames=None):
+        raise ValueError("2 frames saved, expected 3")
+
+    st.finalize_scan = bad_finalize
+    with pytest.raises(ValueError):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.failed) == 1 and not orch.turntable.connected
+
+
+def test_camera_open_failure_creates_no_scan_so_no_fail_scan():
+    cam = MockCamera()
+    cam.open = raiser(CameraError("no webcam"))
+    orch, st = make(cam=cam)
+    with pytest.raises(CameraError):
+        orch.run("d", "s", "pre", 0)
+    assert st.created == [] and st.failed == []
+
+
+def test_real_storage_complete_and_failed_sidecars(tmp_path):
+    import json
+    real = Storage(tmp_path)
+    try:
+        ok = ScanOrchestrator(MockTurntable(), MockCamera("cam-a"), real, ScanConfig(frames=4, settle_s=0))
+        sid = ok.run("dev", "sess", "pre", 0)
+        side = json.loads((tmp_path / "dev" / "sess" / sid / "scan.json").read_text())
+        assert side["scan"]["status"] == "complete" and len(side["frames"]) == 4
+        assert side["scan"]["camera_id"] == "cam-a"
+
+        cam = MockCamera("cam-a")
+        orig, n = cam.grab, {"c": 0}
+
+        def flaky():
+            n["c"] += 1
+            if n["c"] == 3:
+                raise CameraError("lens cap")
+            return orig()
+
+        cam.grab = flaky
+        bad = ScanOrchestrator(MockTurntable(), cam, real, ScanConfig(frames=4, settle_s=0))
+        with pytest.raises(CameraError):
+            bad.run("dev", "sess", "post", 1)
+        dirs = [d for d in (tmp_path / "dev" / "sess").iterdir() if d.name != sid]
+        side = json.loads((dirs[0] / "scan.json").read_text())
+        assert side["scan"]["status"] == "failed" and "lens cap" in side["scan"]["failure_reason"]
+        assert len(side["frames"]) == 2
+    finally:
+        real.close()

@@ -1,11 +1,13 @@
-# laptop-a1 report: F-A1 (branch feat/tests-hardening)
-Result: tests only, no src edits. Full suite 51 passed (2.1 s) with PYTHONPATH=src. /cost: UNKNOWN.
+# laptop-a1 report: F-A1b (branch feat/orchestrator-contract-v02, from main 814dcd8)
+Result: full suite 78 passed (3.5 s, PYTHONPATH=src). /cost: UNKNOWN. Edited only camera/**, orchestrator/**, tests/test_orchestrator.py (+ usage log, this report).
 
-- tests/test_revopoint.py (new, 28 tests, fake BleakClient with a firmware counter model, no bleak needed): _wrap180 table; _amove arrive, 345->0 wrap, stable-within-tol accept, stable-outside-tol -> STOP + error, no-motion timeout (no STOP), move timeout -> STOP; rotate_to move/report, tolerance skip (no writes), shortest path (350->10 = +20.0), near-zero report (-0.1 not 359.9), range ValueError, not-connected error, failed move clears cached pose; _aquery notify (skips stale +OK;, no read), notify timeout -> read fallback, notify off -> read; bad reply error; connection-lost write; 20-byte chunking.
-- tests/test_orchestrator.py (+5 tests): connect failure (no scan created, camera not opened, both closed), camera.open failure, TurntableError mid-scan, cleanup order home -> turntable.close -> camera.close (success and error), home failure does not stop closes.
-- Not covered: RevopointTurntable.connect()/_aconnect (needs bleak scanner/client), real threads against hardware.
+Changes
+- camera/base.py: camera_id is an abstract property; MockCamera/OpenCVCamera expose it via _camera_id (constructor args unchanged).
+- orchestrator/scan.py: finalize_scan(scan_id, expected_frames=cfg.frames); on any error (incl. KeyboardInterrupt) after create_scan, calls storage.fail_scan(scan_id, "<ExcType>: <msg>") then re-raises; fail_scan errors are logged, never mask the original. Cleanup always runs; home() is skipped if connect() never succeeded (obs. 1), closes still run in order home -> turntable.close -> camera.close.
+- tests (+9): abstract camera_id; non-Mock Camera adapter (A3, 24 frames); finalize gets expected_frames, no fail_scan on success; fail_scan with reason on mid-scan error; fail_scan raising does not mask; KeyboardInterrupt; finalize mismatch -> fail + cleanup; camera.open failure -> no scan, no fail_scan; real Storage integration (complete sidecar with 4 frames; failed sidecar with failure_reason and 2 frames).
+- Updated: connect-failure test now asserts no home; FakeStorage gained fail_scan/expected_frames.
 
-## Observations (no src bug found, nothing fixed)
-1. On connect failure the orchestrator still calls turntable.home() on a device that never connected; it errors and is only logged. Harmless, noisy. Optional src tweak for the owner: skip home if connect did not succeed.
-2. Revopoint _amove treats "stable and within tol_deg (0.5)" as success, so a stall up to 0.5 deg short is silently accepted; reported_deg shows the true value.
+Notes
+- If finalize_scan(expected_frames) mismatches, real Storage already calls fail_scan and raises ValueError; the orchestrator then calls fail_scan again, so the sidecar reason becomes "ValueError: scan X: N frames saved, expected M" (same facts, prefixed). Harmless.
+- Scans are marked failed only after create_scan; failures before it (connect, camera.open) create no scan row.
 Waiting for next inbox instruction.
