@@ -27,4 +27,6 @@ Rules:
 - No safety/e-stop work, no motion-blur or sharpness gate (dropped by the user). Lighting is ambient and fixed.
 - No captured images or *.db in git.
 - Commit often with clear messages and push the branch; at the end report what works, measured numbers and any blockers.
+- Usage reporting: every 15 min and at each milestone/commit, run /cost and write one line to .agents/usage/<your-branch>.log as `<UTC time> <session> <$ or tokens observed>` (commit and push it). If /cost is unavailable write UNKNOWN. Never estimate. The PM feeds these lines to the fiscal controller.
+- Check-in: every 60 s run `git fetch` and re-read .agents/planning/TASKS.md and any .agents/inbox/*.md for PM instructions; obey them. Append the /cost line to your usage log at each check-in; commit and push it every 15 min and at each milestone.
 ```

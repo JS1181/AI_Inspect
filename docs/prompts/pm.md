@@ -13,4 +13,6 @@ Do:
 3. Change docs/contracts.md only with my approval.
 4. Report: tasks done, blockers, observed usage vs the $150 cap (mark UNKNOWN if no data), and what to dispatch next.
 Do not dispatch security, SOP, Power BI or Stage 2 work: those are deferred.
+- Usage reporting: every 15 min and at each milestone/commit, run /cost and write one line to .agents/usage/<your-branch>.log as `<UTC time> <session> <$ or tokens observed>` (commit and push it). If /cost is unavailable write UNKNOWN. Never estimate. The PM feeds these lines to the fiscal controller.
+- Check-in: every 60 s run `git fetch` and re-read .agents/planning/TASKS.md and any .agents/inbox/*.md for PM instructions; obey them. Append the /cost line to your usage log at each check-in; commit and push it every 15 min and at each milestone.
 ```

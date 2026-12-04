@@ -2,16 +2,16 @@
 Budget: PM 15 | Backend 95 | Reviewer 15 | Fiscal 3 | Reserve 22 (BLE overrun only, PM releases).
 Gates: fiscal check after T2/T3-T5 done and at end (T8). UNKNOWN/HOLD -> escalate user.
 
-| ID | Task | Owner | Deps | Owned files | Budget |
-|---|---|---|---|---|---|
-| T1 | Contracts + schema + repo skeleton (pyproject, src/ai_inspect/{turntable,camera,storage,orchestrator,gui}/ empty pkgs, tests/) | PM/architect | none | docs/contracts.md, pyproject.toml, src/ai_inspect/**/__init__.py | $15 (PM total) |
-| T2 | BLE spike (CRITICAL PATH): discover Revopoint turntable, find write characteristic, rotate to angle, step-and-settle; document protocol; implement RevopointTurntable | Backend | T1 | src/ai_inspect/turntable/revopoint.py, docs/ble_protocol.md, scripts/ble_spike.py | $30 (+reserve) |
-| T3 | Turntable interface + MockTurntable + ScanOrchestrator (rotate->settle->flush->grab x24, pose cmd vs reported log) | Backend | T1 | src/ai_inspect/turntable/{base,mock}.py, src/ai_inspect/orchestrator/**, tests/test_orchestrator.py | $25 |
-| T4 | Camera interface + MockCamera + OpenCVCamera (webcam, buffer flush) | Backend | T1 | src/ai_inspect/camera/**, tests/test_camera.py | $10 |
-| T5 | Storage: SQLite schema v1, per-scan folder, JSON sidecar, save_frame | Backend | T1 | src/ai_inspect/storage/**, tests/test_storage.py | $10 |
-| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 |
-| T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 |
-| T8 | Reviewer diff (+tech-debt register) then fiscal check, Stage 1 demo | Reviewer, Fiscal | T7 | .agents/review/** (none else) | $15 / $3 |
+| ID | Task | Owner | Deps | Owned files | Budget | Status |
+|---|---|---|---|---|---|---|
+| T1 | Contracts + schema + repo skeleton (pyproject, src/ai_inspect/{turntable,camera,storage,orchestrator,gui}/ empty pkgs, tests/) | PM/architect | none | docs/contracts.md, pyproject.toml, src/ai_inspect/**/__init__.py | $15 (PM total) | DONE |
+| T2 | BLE spike (CRITICAL PATH): discover Revopoint turntable, find write characteristic, rotate to angle, step-and-settle; document protocol; implement RevopointTurntable | Backend | T1 | src/ai_inspect/turntable/revopoint.py, docs/ble_protocol.md, scripts/ble_spike.py | $30 (+reserve) | IN PROGRESS (Jetson, not pushed) |
+| T3 | Turntable interface + MockTurntable + ScanOrchestrator (rotate->settle->flush->grab x24, pose cmd vs reported log) | Backend | T1 | src/ai_inspect/turntable/{base,mock}.py, src/ai_inspect/orchestrator/**, tests/test_orchestrator.py | $25 | DONE (e083293) |
+| T4 | Camera interface + MockCamera + OpenCVCamera (webcam, buffer flush) | Backend | T1 | src/ai_inspect/camera/**, tests/test_camera.py | $10 | DONE (e083293) |
+| T5 | Storage: SQLite schema v1, per-scan folder, JSON sidecar, save_frame | Backend | T1 | src/ai_inspect/storage/**, tests/test_storage.py | $10 | DONE (e083293) |
+| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | IN PROGRESS (A2, worktree AI_Inspect_A2, branch feat/gui; also removing scan.py FrameMeta fallback) |
+| T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 | PENDING |
+| T8 | Reviewer diff (+tech-debt register) then fiscal check, Stage 1 demo | Reviewer, Fiscal | T7 | .agents/review/** (none else) | $15 / $3 | PENDING |
 
 Parallel: T2 || (T3,T4,T5). T3-T5 have disjoint files; may share one session. Non-code files outside owned lists: PM only.
 No author/reviewer overlap: Reviewer must not write src. Security, SOP, QA, UX deferred.
@@ -19,10 +19,10 @@ No author/reviewer overlap: Reviewer must not write src. Security, SOP, QA, UX d
 ## Acceptance (traceability)
 | Req | Criterion | Tasks | Evidence (fill on completion) |
 |---|---|---|---|
-| A1 | One click -> 24 frames ~15 deg, metadata saved, <60 s (mock test now; Thor HW run once) | T3,T5,T6,T7 | tests + timing log: TBD |
-| A2 | Re-run gives same angle idx/poses; commanded vs reported pose logged | T3,T5 | test: TBD |
-| A3 | New camera = new adapter only; orchestrator unchanged | T3,T4 | MockCamera vs OpenCVCamera swap test: TBD |
-| A4 | Runs with no network | T6,T7 | run with network disabled: TBD |
+| A1 | One click -> 24 frames ~15 deg, metadata saved, <60 s (mock test now; Thor HW run once) | T3,T5,T6,T7 | mock test test_24_frames_at_15_deg passes (tests/test_orchestrator.py); 15 tests pass total on main e083293 (11 orchestrator+camera, 4 storage); timing log and Thor HW run TBD |
+| A2 | Re-run gives same angle idx/poses; commanded vs reported pose logged | T3,T5 | mock test test_repeatable_poses_and_logging passes (tests/test_orchestrator.py); end-to-end repeat with real storage and HW TBD |
+| A3 | New camera = new adapter only; orchestrator unchanged | T3,T4 | test_camera_swap_needs_no_orchestrator_change passes (found in tests/test_orchestrator.py, not test_camera.py; verified by reading); OpenCVCamera unit-tested only, no HW |
+| A4 | Runs with no network | T6,T7 | run with network disabled: TBD (T6/T7) |
 Change control: scope/target changes go to PM; material ones to user.
 
 ## Blockers / risks
@@ -31,3 +31,13 @@ Change control: scope/target changes go to PM; material ones to user.
 - .agents/INDEX.md does not exist (not read). Zebra brand file status UNKNOWN (BRANDING_UNVERIFIED, non-blocking).
 - R3 (GUI toolkit, T6 result): PySide6 6.12.1 on PyPI ships wheels for win_amd64 and manylinux_2_39_aarch64 (needs glibc >= 2.39), but install/run on Jetson Thor was NOT confirmed (no hardware access). Decision: tkinter (stdlib, no new dependency). Revisit PySide6 only after a Thor `pip install PySide6` + window test; GUI logic is isolated in ScanController so a toolkit swap touches only `run_gui`. Thor needs the `python3-tk` apt package if absent.
 - Fiscal telemetry: no usage data yet -> treat as UNKNOWN, not zero.
+
+- Status 2026-12-04: T3-T5 gate reached; fiscal usage UNKNOWN until figures supplied.
+- pytest needs PYTHONPATH=src (package not pip-installed in .venv) or run pip install -e .
+- Lesson: A1/A2 shared one checkout and clobbered branches; use separate git worktrees (AI_Inspect_orch, AI_Inspect_A2).
+
+## Standing task S1 (all sessions, all tasks, until Stage 1 ends)
+- Check in every 60 s: git fetch, re-read TASKS.md and .agents/inbox/*.md, obey PM instructions.
+- Log /cost (or UNKNOWN, never estimate) to .agents/usage/<branch>.log at each check-in; push every 15 min and at milestones.
+- PM feeds the latest log lines to the fiscal controller at milestones (after T2, T3-T5, T8).
+- Cost note: 60 s polling spends tokens; PM may relax to 15 min if usage runs WARN/HOLD.
