@@ -19,3 +19,12 @@ Edited only storage/base.py + tests/test_storage.py. pytest (PYTHONPATH=src): 34
 - Status values now in_progress|complete|failed. Replaced my earlier 'incomplete' status: finalize_scan(expected_frames=N) mismatch now calls fail_scan(reason "n frames saved, expected N") then raises ValueError.
 - Schema v1 has no reason column and the contract lists none, so reason is stored in the sidecar only (not in the DB). If PM wants it in SQLite, that needs a schema change: ask the user.
 - pytest: 36 passed. /cost: UNKNOWN. Orchestrator wiring (fail_scan on error, expected_frames) is not mine.
+
+# T-A2 report (branch feat/storage-v2, contracts v0.3)
+Edited only storage/base.py + tests/test_storage.py (GUI untouched: progress total comes from the orchestrator's on_progress, so 72 needs no change).
+- SCHEMA_VERSION=2. frame: tilt_idx, commanded_tilt_deg, reported_tilt_deg added; PK(scan_id, tilt_idx, angle_idx); plus UNIQUE(scan_id, path) so a flat-idx collision (different tilt/angle, same idx) is rejected instead of overwriting a PNG.
+- FrameMeta gains tilt_idx=0, commanded_tilt_deg=0.0, reported_tilt_deg=None (old callers unchanged). save_frame(idx) = flat 0..71 -> frame_<idx:02d>.png; no check that idx == tilt_idx*frames+angle_idx (frames per ring is cfg).
+- Migration v1->v2 on open, in one transaction (rename, create, copy with tilt_idx=0 / tilt 0.0 / reported NULL, drop, set version); rolls back on failure. scan.schema_version column of old scans stays 1 (historic; old sidecars stay consistent). New scans/sidecars say 2.
+- Sidecar frames and turntable_pose include the tilt fields; ordered by tilt_idx, angle_idx; top-level schema_version=2.
+- Tests: 82 passed (was 36): 72-frame sweep + flat filenames + sidecar, tilt/idx collision, v1 DB migration (data kept, reopen idempotent), failed migration rollback.
+- /cost: UNKNOWN. No contract change needed.
