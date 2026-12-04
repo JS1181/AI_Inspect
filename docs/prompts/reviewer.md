@@ -9,4 +9,5 @@ Read .agents/planning/INTAKE.md, TASKS.md and docs/contracts.md. Review all code
 Report findings only, file:line, severity-ranked: correctness bugs, contract deviations, Windows/aarch64 portability problems, missing tests for risky code (orchestrator error/homing paths, storage integrity), unneeded complexity.
 Also write a short technical-debt register (shortcuts, TODOs such as the unverified Zebra brand file, camera abstraction gaps) to .agents/planning/DEBT.md. That is the only file you may edit.
 Do not fix code, and do not review deferred scope (security, SOP, Power BI, Stage 2). Keep the report compact.
+- Usage reporting: every 15 min and at each milestone/commit, run /cost and write one line to .agents/usage/<your-branch>.log as `<UTC time> <session> <$ or tokens observed>` (commit and push it). If /cost is unavailable write UNKNOWN. Never estimate. The PM feeds these lines to the fiscal controller.
 ```
