@@ -21,7 +21,7 @@ Reserve ($22): ask first.
 ## Queue: laptop-a2 (branch feat/main-config)  STATUS: GO (fix round F)
 F-A2 branch feat/storage-hardening, edit only src/ai_inspect/storage/**, tests/test_storage.py: (1) finalize_scan refuses/flags when frame count != expected (add optional expected_frames arg; default keeps current behaviour so contract holds); (2) finalize/save_frame unknown scan_id both raise KeyError; (3) plain INSERT, duplicate idx raises; (4) atomic scan.json (temp + os.replace); (5) sanitize device_id/session_id for dir names; (6) schema_version check on open. Tests for each. pytest, push, report in questions/laptop-a2.md. Contracts v0.2 approved by user: also (7) add fail_scan(scan_id, reason) per docs/contracts.md and status 'failed'.
 M1 git pull; edit only src/ai_inspect/__main__.py (+tests/test_gui.py if needed) to use ai_inspect.config.load_config/build_orchestrator instead of hardcoded mocks. M2 pytest, push, report in .agents/questions/laptop-a2.md. DONE after M2.
-## Queue: reviewer (T8)  STATUS: GO
+## Queue: reviewer (T8)  STATUS: GO (R3 re-check added)
 R1 git pull main. Review all code on main (src/, tests/, scripts/) vs docs/contracts.md and A1-A4: correctness, contract deviations, Windows/aarch64 portability, missing tests for risky paths (orchestrator error/homing, storage integrity), unneeded complexity. Findings only, file:line, severity-ranked. Do not edit code.
 R2 Write tech-debt register to .agents/planning/DEBT.md (only file you may edit) plus findings to .agents/questions/reviewer.md. Include: unverified Zebra brand file, A1 margin 3-6 s, PAT on Jetson, BLE reported_deg is a firmware counter. Push, log /cost or UNKNOWN. DONE after R2.
 ## Queue: laptop-a1 (branch feat/tests-hardening)  STATUS: GO (fix round F)
@@ -29,3 +29,6 @@ F-A1 tests only (no src edits): tests/test_revopoint.py (fake BleakClient: _wrap
 F-A1b (after F-A1, same branch OK; after F-A2 is merged): camera/base.py make camera_id an abstract property (update MockCamera/OpenCVCamera); orchestrator/scan.py call storage.fail_scan(reason) on error, always home+close on success and error, use cam.camera_id per contract v0.2; add tests incl. a minimal non-Mock Camera adapter (A3). Edit only camera/**, orchestrator/**, tests. pytest, push, report.
 ## Queue: fiscal-controller  STATUS: WAIT for PM figures (log: .agents/usage/fiscal-controller.log)
 ## HALT: not set
+
+## Reviewer R3 (re-check, GO)
+RC1 git pull main (78 tests pass). Verify the H/M findings from your first report that were fixed: storage hardening, fail_scan, camera_id, always-home, revopoint tests. Findings only: list fixed / still open / new regressions, file:line. Update .agents/planning/DEBT.md. Report in .agents/questions/reviewer.md. Edit nothing else.

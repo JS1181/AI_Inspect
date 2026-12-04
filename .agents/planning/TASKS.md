@@ -45,3 +45,4 @@ Change control: scope/target changes go to PM; material ones to user.
 - Status 2026-12-04: T7 merged. Open: __main__.py hardcodes mocks; 3-line change to use config.build_orchestrator approved by PM, assigned to T6 owner (A2). A1 margin only 3-6 s under 60 s. Jetson PAT in ~/.git-credentials: user to revoke at end.
 - Status 2026-12-04: feat/main-config merged (18 tests pass on main). T8 reviewer started (GO).
 - Decisions 2026-12-04 (user): contracts v0.2 approved (fail_scan/failed status, Camera.camera_id, always-home). DEFERRED to Stage 2: operator input for device/stage/cycle (reviewer M, GUI hardcodes baseline/cycle 0), A1 margin/settle_s tuning (3-6 s margin accepted).
+- Status 2026-12-04: fix round F merged (storage hardening, fail_scan, camera_id, always-home, +revopoint/orchestrator tests); 78 tests pass on main. Jetson HW re-run after these code changes not yet done (A1/A2/A4 numbers pre-date them).
