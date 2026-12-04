@@ -4,7 +4,7 @@ import pytest
 
 from ai_inspect.camera import CameraError, MockCamera
 from ai_inspect.orchestrator import ScanConfig, ScanOrchestrator
-from ai_inspect.turntable import MockTurntable
+from ai_inspect.turntable import MockTurntable, TurntableError
 
 
 class FakeStorage:
@@ -106,3 +106,85 @@ def test_camera_swap_needs_no_orchestrator_change():
     orch, st = make(cam=Other("cv60-like"), frames=4)
     orch.run("d", "s", "pre", 0)
     assert st.created[0][4] == "cv60-like" and len(st.frames) == 4
+
+
+# ---- error paths (F-A1) -------------------------------------------------------
+class Recorder:
+    """Wraps a device's home/close/open/connect to log call order into a shared list."""
+
+    def __init__(self, events):
+        self.events = events
+
+    def wrap(self, obj, prefix, names):
+        for n in names:
+            orig = getattr(obj, n)
+            setattr(obj, n, lambda *a, _o=orig, _n=n, **k: (self.events.append(f"{prefix}.{_n}"), _o(*a, **k))[1])
+
+
+def test_connect_failure_closes_everything_and_creates_no_scan():
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(cam, "cam", ["open", "close"])
+    tt.connect = raiser(TurntableError("no ble"))
+    orch, st = make(tt, cam)
+    with pytest.raises(TurntableError, match="no ble"):
+        orch.run("d", "s", "pre", 0)
+    assert "cam.open" not in events and "cam.close" in events and "tt.close" in events
+    assert st.created == [] and st.frames == [] and st.finalized == []
+
+
+def test_camera_open_failure_homes_and_closes_turntable():
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(cam, "cam", ["close"])
+    cam.open = raiser(CameraError("no webcam"))
+    orch, st = make(tt, cam)
+    with pytest.raises(CameraError, match="no webcam"):
+        orch.run("d", "s", "pre", 0)
+    assert events == ["tt.home", "tt.close", "cam.close"]
+    assert st.created == [] and not tt.connected
+
+
+def test_rotate_failure_mid_scan_propagates_and_cleans_up():
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(cam, "cam", ["close"])
+    orig, n = tt.rotate_to, {"c": 0}
+
+    def flaky(deg):
+        n["c"] += 1
+        if n["c"] == 6:
+            raise TurntableError("connection lost")
+        return orig(deg)
+
+    tt.rotate_to = flaky
+    orch, st = make(tt, cam)
+    with pytest.raises(TurntableError, match="connection lost"):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.frames) == 5 and st.finalized == []
+    assert events == ["tt.home", "tt.close", "cam.close"]
+
+
+def test_cleanup_order_on_success_is_home_then_turntable_then_camera():
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(cam, "cam", ["close"])
+    orch, st = make(tt, cam, frames=3)
+    orch.run("d", "s", "pre", 0)
+    assert events == ["tt.home", "tt.close", "cam.close"]
+    assert st.finalized == ["scan_1"]
+
+
+def test_home_failure_still_closes_both_in_order():
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+    Recorder(events).wrap(tt, "tt", ["close"])
+    Recorder(events).wrap(cam, "cam", ["close"])
+    tt.home = raiser(TurntableError("home timeout"))
+    orch, _ = make(tt, cam, frames=2)
+    orch.run("d", "s", "pre", 0)  # scan succeeded; cleanup errors are only logged
+    assert events == ["tt.close", "cam.close"]
