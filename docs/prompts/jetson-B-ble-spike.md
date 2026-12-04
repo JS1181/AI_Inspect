@@ -1,4 +1,5 @@
 # Prompt B: air-backend on Jetson Thor (T2, then T4-hardware + T7)
+n**Machine:** Jetson Thor | **Agent:** air-backend | **Model/effort:** Phase 1 Opus 5.5 / High; Phase 2 switch to Sonnet 5.5 / Medium | **Budget:** $30 + $22 reserve (ask first), $5 Phase 2 | **Branch:** feat/revopoint-ble
 
 Paste the block below into the Jetson air-backend session after `git pull`.
 

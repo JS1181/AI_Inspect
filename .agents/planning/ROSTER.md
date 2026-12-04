@@ -1,6 +1,8 @@
 # AI_Inspect Roster (v0.1) — APPROVED 2026-12-04
 
 ## Active now (Stage 1)
+Models: Jetson T2 Opus 5.5/High then Sonnet/Medium; laptop backend Sonnet/Medium; PM Sonnet/Low-Med; Reviewer Sonnet/Low; Fiscal Haiku/Low. Spin-up prompts: docs/prompts/*.md
+
 | Role | Why | Trigger | Deliverables | Owned files | Model/effort | Budget |
 |---|---|---|---|---|---|---|
 | PM (also wears architect + requirements hats) | single dispatcher, contracts, traceability | now | task list, contracts.md, schema | .agents/, docs/contracts.md | sonnet / low-med | $15 |
