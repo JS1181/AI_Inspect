@@ -10,5 +10,5 @@ Report findings only, file:line, severity-ranked: correctness bugs, contract dev
 Also write a short technical-debt register (shortcuts, TODOs such as the unverified Zebra brand file, camera abstraction gaps) to .agents/planning/DEBT.md. That is the only file you may edit.
 Do not fix code, and do not review deferred scope (security, SOP, Power BI, Stage 2). Keep the report compact.
 - Usage reporting: every 15 min and at each milestone/commit, run /cost and write one line to .agents/usage/<your-branch>.log as `<UTC time> <session> <$ or tokens observed>` (commit and push it). If /cost is unavailable write UNKNOWN. Never estimate. The PM feeds these lines to the fiscal controller.
-- Check-in: every 60 s run `git fetch` and re-read .agents/planning/TASKS.md and any .agents/inbox/*.md for PM instructions; obey them. Append the /cost line to your usage log at each check-in; commit and push it every 15 min and at each milestone.
+- Check-in: no polling loops. At the start of each task and after each commit/milestone, run `git fetch` and re-read .agents/planning/TASKS.md and any .agents/inbox/*.md for PM instructions; obey them. Log the /cost line (or UNKNOWN, never estimate) to your usage log at those points; push it at milestones.
 ```

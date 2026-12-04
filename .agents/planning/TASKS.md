@@ -36,7 +36,7 @@ Change control: scope/target changes go to PM; material ones to user.
 - Lesson: A1/A2 shared one checkout and clobbered branches; use separate git worktrees (AI_Inspect_orch, AI_Inspect_A2).
 
 ## Standing task S1 (all sessions, all tasks, until Stage 1 ends)
-- Check in every 60 s: git fetch, re-read TASKS.md and .agents/inbox/*.md, obey PM instructions.
+- Check in at task start and after each commit/milestone (no polling loops): git fetch, re-read TASKS.md and .agents/inbox/*.md, obey PM instructions.
 - Log /cost (or UNKNOWN, never estimate) to .agents/usage/<branch>.log at each check-in; push every 15 min and at milestones.
 - PM feeds the latest log lines to the fiscal controller at milestones (after T2, T3-T5, T8).
-- Cost note: 60 s polling spends tokens; PM may relax to 15 min if usage runs WARN/HOLD.
+- Cost note: timed polling loops were tried and dropped (not working, token cost).
