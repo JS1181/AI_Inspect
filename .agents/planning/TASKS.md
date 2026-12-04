@@ -29,4 +29,5 @@ Change control: scope/target changes go to PM; material ones to user.
 - R1 BLE protocol undocumented: T2 may overrun; fallback = sniffing/Revopoint SDK; mock keeps T3-T6 moving.
 - Needs a physical turntable + Windows/Jetson BLE access for T2 (user must make hardware available).
 - .agents/INDEX.md does not exist (not read). Zebra brand file status UNKNOWN (BRANDING_UNVERIFIED, non-blocking).
+- R3 (GUI toolkit, T6 result): PySide6 6.12.1 on PyPI ships wheels for win_amd64 and manylinux_2_39_aarch64 (needs glibc >= 2.39), but install/run on Jetson Thor was NOT confirmed (no hardware access). Decision: tkinter (stdlib, no new dependency). Revisit PySide6 only after a Thor `pip install PySide6` + window test; GUI logic is isolated in ScanController so a toolkit swap touches only `run_gui`. Thor needs the `python3-tk` apt package if absent.
 - Fiscal telemetry: no usage data yet -> treat as UNKNOWN, not zero.
