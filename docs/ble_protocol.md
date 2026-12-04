@@ -1,0 +1,76 @@
+# Revopoint Dual-Axis Turntable — BLE protocol (T2, verified on Jetson AGX Thor 2026-12-04)
+
+Sources: community reverse-engineering (opensourcemanufacturing/Revopoint-Dual-Turntable,
+gyordanov/librevolve, SphaeroX/Revopoint-Dual-Axis-Turntable, MosheVB/3D-Scanner), then verified
+and extended by GATT enumeration + experiments on our unit. No official Revopoint docs/SDK exist.
+
+## Device
+| Item | Value |
+|---|---|
+| Advertised name | `REVO_DUAL_AXIS_TABLE` |
+| Address (lab unit) | `F4:BB:00:C6:2F:85` (random address type) |
+| Pairing | none required |
+| Chip | Freqchip FR801xH (per community docs) |
+| Host stack | BlueZ (Jetson), bleak 3.1.0 + dbus-fast 5.2.0 (aarch64 wheels OK) |
+
+## GATT
+| Service | Characteristic | Props | Use |
+|---|---|---|---|
+| `0000ffe0-…-00805f9b34fb` | `0000ffe1-…` (handle 15), user desc `"W&R"` | read, write-without-response, notify | **command channel** |
+| `02f00000-0000-0000-0000-00000000fe00` | `…ff00` read, `…ff01` write, `…ff02` read/notify (desc `"OTA Response"`), `…ff03` read | — | **firmware OTA — never write** |
+| `1801` GATT | `2a05` Service Changed | read, indicate | — |
+
+## Command format
+ASCII, upper case, no spaces: `+<AXIS>,<CMD>[=<value>];`. Write to FFE1 (write-without-response).
+Each command is acknowledged by a notification `+OK;`; queries answer with `+DATA=<...>;` (both as
+notification and readable from FFE1). Driver splits writes at 20 bytes (default ATT MTU), like the
+official app.
+
+| Command | Effect | Verified |
+|---|---|---|
+| `+CT,TURNANGLE=<d>;` | rotate **relative** by d deg (+/-), 0.1 deg resolution | yes |
+| `+CT,TURNSPEED=<v>;` | rotation speed; larger = slower | yes (see timing) |
+| `+CT,STOP;` | stop rotation | sent on error paths only |
+| `+CT,TOZERO;` | return to power-on zero (community) | not used |
+| `+QT,CHANGEANGLE;` | → `+DATA=<deg>;` rotation counter | yes |
+| `+QT,TURNSPEED;` | → `+DATA=17.5,90.0,2.0;` | yes (does **not** reflect writes) |
+| `+CR,TILTVALUE=<d>;` | tilt absolute, -30..30 deg (community) | not used |
+| `+QR,TILTVALUE;` / `+QR,TILTSPEED;` | → `+DATA=0.3;` / `+DATA=6.8,90.0,1.0;` | yes (query only) |
+
+## Position model (driver)
+- No "motion done" message: completion = poll `+QT,CHANGEANGLE;` until within 0.15 deg of target
+  (arrival band), or motor stopped (2 unchanged reads) within 0.5 deg; else `TurntableError` + `+CT,STOP;`.
+- Counter = firmware step count since power-on (open loop, no encoder). 0 deg reference = power-on
+  position. It **wraps**: going 345 → +15 reads `0.0` (sometimes `360.0` / `-360.0`); compare modulo 360.
+- `rotate_to(deg)`: shortest path delta from the cached counter, sent as relative `TURNANGLE`.
+  `reported_deg` = counter expressed next to the commanded angle (e.g. `-0.1`, not `359.9`).
+- Cached counter is refreshed after every move (only one BLE client can be connected).
+
+## Timing (lab unit, default speed 17.5)
+| Measurement | Value |
+|---|---|
+| Notify round-trip for a query | 0.24 s typical (0.22–0.54) — GATT read is 0.45–0.72 s, so driver uses notify |
+| Motion start after write | ~0.2–0.3 s |
+| 15 deg step (`rotate_to`, write → arrival detected) | **1.35 s mean** (0.99–1.53, n=69) |
+| 90 deg move | 6.1–7.0 s at speed 2–17.5; 10.9 s at speed 35 |
+| Full 24 × 15 deg revolution + return to 0 | **32.0–32.6 s** (3 runs) |
+| `TURNSPEED` below ~10 | no measurable gain for 15 deg steps (acceleration-limited) |
+
+## Repeatability (3 consecutive revolutions, 72 poses)
+Reported − commanded: mean +0.01, max |e| 0.10 deg; max spread per angle across runs 0.10 deg.
+Caveat: this is the firmware step counter, not an independent measurement. Physical/visual check
+pending (needs camera, see T4/T7).
+
+## Quirks
+- One BLE client at a time. A crashed process can leave BlueZ connected → device stops advertising
+  → scan fails. Driver falls back to connecting by address; manual fix: `bluetoothctl disconnect <addr>`.
+- After one aborted connection mid-move the counter read -2.5 instead of 15 — always `home()` before a scan.
+- `+OK;` acks can arrive after the next query is sent; query parser skips non-`+DATA=` notifications.
+- Connection interval is long (~0.25 s steps); changing it needs root (`/sys/kernel/debug/bluetooth`). Not done.
+
+## Reproduce
+```
+pip install -e ".[ble]"
+python scripts/ble_spike.py scan | gatt | query
+python scripts/ble_spike.py step --repeats 3 [--address F4:BB:00:C6:2F:85]
+```

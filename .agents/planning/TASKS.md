@@ -5,11 +5,11 @@ Gates: fiscal check after T2/T3-T5 done and at end (T8). UNKNOWN/HOLD -> escalat
 | ID | Task | Owner | Deps | Owned files | Budget | Status |
 |---|---|---|---|---|---|---|
 | T1 | Contracts + schema + repo skeleton (pyproject, src/ai_inspect/{turntable,camera,storage,orchestrator,gui}/ empty pkgs, tests/) | PM/architect | none | docs/contracts.md, pyproject.toml, src/ai_inspect/**/__init__.py | $15 (PM total) | DONE |
-| T2 | BLE spike (CRITICAL PATH): discover Revopoint turntable, find write characteristic, rotate to angle, step-and-settle; document protocol; implement RevopointTurntable | Backend | T1 | src/ai_inspect/turntable/revopoint.py, docs/ble_protocol.md, scripts/ble_spike.py | $30 (+reserve) | IN PROGRESS (Jetson, not pushed) |
+| T2 | BLE spike (CRITICAL PATH): discover Revopoint turntable, find write characteristic, rotate to angle, step-and-settle; document protocol; implement RevopointTurntable | Backend | T1 | src/ai_inspect/turntable/revopoint.py, docs/ble_protocol.md, scripts/ble_spike.py | $30 (+reserve) | DONE (merged 586dcee; 15 tests pass on main; 15 deg step 1.35 s mean, n=69, per docs/ble_protocol.md; reserve use UNKNOWN) |
 | T3 | Turntable interface + MockTurntable + ScanOrchestrator (rotate->settle->flush->grab x24, pose cmd vs reported log) | Backend | T1 | src/ai_inspect/turntable/{base,mock}.py, src/ai_inspect/orchestrator/**, tests/test_orchestrator.py | $25 | DONE (e083293) |
 | T4 | Camera interface + MockCamera + OpenCVCamera (webcam, buffer flush) | Backend | T1 | src/ai_inspect/camera/**, tests/test_camera.py | $10 | DONE (e083293) |
 | T5 | Storage: SQLite schema v1, per-scan folder, JSON sidecar, save_frame | Backend | T1 | src/ai_inspect/storage/**, tests/test_storage.py | $10 | DONE (e083293) |
-| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | IN PROGRESS (A2, worktree AI_Inspect_A2, branch feat/gui; also removing scan.py FrameMeta fallback) |
+| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | DONE (merged; tkinter, R3 noted; storage check_same_thread change approved by user; 17 tests pass on main) |
 | T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 | PENDING |
 | T8 | Reviewer diff (+tech-debt register) then fiscal check, Stage 1 demo | Reviewer, Fiscal | T7 | .agents/review/** (none else) | $15 / $3 | PENDING |
 
@@ -29,6 +29,7 @@ Change control: scope/target changes go to PM; material ones to user.
 - R1 BLE protocol undocumented: T2 may overrun; fallback = sniffing/Revopoint SDK; mock keeps T3-T6 moving.
 - Needs a physical turntable + Windows/Jetson BLE access for T2 (user must make hardware available).
 - .agents/INDEX.md does not exist (not read). Zebra brand file status UNKNOWN (BRANDING_UNVERIFIED, non-blocking).
+- R3 (GUI toolkit, T6 result): PySide6 6.12.1 on PyPI ships wheels for win_amd64 and manylinux_2_39_aarch64 (needs glibc >= 2.39), but install/run on Jetson Thor was NOT confirmed (no hardware access). Decision: tkinter (stdlib, no new dependency). Revisit PySide6 only after a Thor `pip install PySide6` + window test; GUI logic is isolated in ScanController so a toolkit swap touches only `run_gui`. Thor needs the `python3-tk` apt package if absent.
 - Fiscal telemetry: no usage data yet -> treat as UNKNOWN, not zero.
 
 - Status 2026-12-04: T3-T5 gate reached; fiscal usage UNKNOWN until figures supplied.
@@ -36,7 +37,8 @@ Change control: scope/target changes go to PM; material ones to user.
 - Lesson: A1/A2 shared one checkout and clobbered branches; use separate git worktrees (AI_Inspect_orch, AI_Inspect_A2).
 
 ## Standing task S1 (all sessions, all tasks, until Stage 1 ends)
-- Check in every 60 s: git fetch, re-read TASKS.md and .agents/inbox/*.md, obey PM instructions.
+- Check in at task start and after each commit/milestone (no polling loops): git fetch, re-read TASKS.md and .agents/inbox/*.md, obey PM instructions.
 - Log /cost (or UNKNOWN, never estimate) to .agents/usage/<branch>.log at each check-in; push every 15 min and at milestones.
 - PM feeds the latest log lines to the fiscal controller at milestones (after T2, T3-T5, T8).
-- Cost note: 60 s polling spends tokens; PM may relax to 15 min if usage runs WARN/HOLD.
+- Cost note: timed polling loops were tried and dropped (not working, token cost).
+- Status 2026-12-04: T2 merged. Arithmetic only, not a measurement: 24 x (1.35 s step + 0.5 s settle) ~ 44 s, under the 60 s A1 target; real timed run is T7. T6 merged after user approved the storage/base.py check_same_thread=False edit.
