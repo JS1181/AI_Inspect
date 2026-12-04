@@ -6,15 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-try:  # FrameMeta is owned by storage (contracts.md); fall back until it lands.
-    from ai_inspect.storage.base import FrameMeta
-except ImportError:  # pragma: no cover
-    @dataclass(frozen=True)
-    class FrameMeta:
-        angle_idx: int
-        commanded_deg: float
-        reported_deg: float | None
-        timestamp: float
+from ai_inspect.storage import FrameMeta
 
 log = logging.getLogger(__name__)
 
