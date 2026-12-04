@@ -19,7 +19,10 @@ class Frame:
 
 
 class Camera(ABC):
-    camera_id: str
+    @property
+    @abstractmethod
+    def camera_id(self) -> str:
+        """Stable id of this camera; the orchestrator passes it to create_scan."""
 
     @abstractmethod
     def open(self) -> None: ...

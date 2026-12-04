@@ -11,11 +11,15 @@ class MockCamera(Camera):
     """Synthetic frames; each grab differs (counter encoded in pixels)."""
 
     def __init__(self, camera_id: str = "mock", width: int = 64, height: int = 48):
-        self.camera_id = camera_id
+        self._camera_id = camera_id
         self.width, self.height = width, height
         self.is_open = False
         self.grab_count = 0
         self.flush_count = 0
+
+    @property
+    def camera_id(self) -> str:
+        return self._camera_id
 
     def open(self) -> None:
         self.is_open = True

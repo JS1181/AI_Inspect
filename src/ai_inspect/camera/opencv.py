@@ -11,10 +11,14 @@ class OpenCVCamera(Camera):
     def __init__(self, index: int = 0, camera_id: str | None = None,
                  flush_reads: int = 5, width: int | None = None, height: int | None = None):
         self.index = index
-        self.camera_id = camera_id or f"opencv:{index}"
+        self._camera_id = camera_id or f"opencv:{index}"
         self.flush_reads = flush_reads
         self.width, self.height = width, height
         self._cap = None
+
+    @property
+    def camera_id(self) -> str:
+        return self._camera_id
 
     def open(self) -> None:
         import cv2
