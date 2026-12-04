@@ -16,3 +16,4 @@
 | D12 | Unpinned deps; tkinter needs apt on Jetson; pytest needs PYTHONPATH=src; PySide6 aarch64 wheel only dry-run checked (R3) | pyproject.toml | Packaging | Non-reproducible installs | Release packaging |
 | D13 | A1/A2/A3 evidence mock or manual; no automated timing test, no non-Mock camera swap test | tests/ | Test gap | Acceptance regressions undetected | Before Stage 2 |
 | D14 | Deferred by decision: security, SOP, Power BI, Stage 2, 3D | INTAKE.md | Scope | n/a | Per roadmap |
+- DEFERRED (user, 2026-12-04): GUI hardcodes device_001/baseline/cycle 0 (blocks baseline-vs-current; Stage 2). A1 margin 3-6 s accepted; lever settle_s (2.4 s per 0.1 s).
