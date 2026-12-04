@@ -46,3 +46,12 @@ Read docs/contracts.md v0.3. Run the three in parallel; integrate in the order T
 - T-A1 (laptop-a1, branch feat/tilt-orchestrator): turntable/base.py (tilt_to, tilt_home; non-abstract default raising NotImplementedError is NOT allowed: make them abstract and update mock), turntable/mock.py, orchestrator/**, src/ai_inspect/config.py (cfg tilts, env AI_INSPECT_TILTS default 0 for mock tests, document production -30,0,30), tests/. Orchestrator loop per contract; fail_scan/expected_frames = len(tilts)*frames; always tilt_home then home. Tests: 72 frames, order, expected_frames, error mid-ring, tilt_to failure cleanup. Use a FakeStorage until T-A2 merges, then integration test.
 - J-sweep (jetson, after K1-K4 and T-A1/T-A2 merged; PM will message): implement RevopointTurntable.tilt_to returning PoseResult (adjust K3 if already float), then real 72-frame scan with timing (target <180 s, A1), second run for A2 repeatability, offline (A4), cleanup visual check; update TASKS evidence A1/A2/A4.
 
+## Status 2026-12-04: storage v2, tilt orchestrator, T9 tilt driver all on main (93 tests pass).
+## J-sweep  STATUS: GO (jetson; user must nudge to re-read this file)
+JS1 `git pull` main, branch feat/sweep-run. Do NOT merge to main yourself; push the branch and report, PM merges.
+JS2 Camera framing first (your risk note): adjust camera position/FOV so the device stays in frame at tilt -30/0/+30; capture one frame per tilt level, save under /tmp (no images in git), and record what you changed physically.
+JS3 AI_INSPECT_TILTS=-30,0,30 real scan: 72 frames, total time vs 180 s (A1; you estimated 156-165 s: if over, report the numbers and levers, do not change settle_s without asking PM). Second run for A2 (commanded vs reported incl. tilt; same flat idx/pose); run offline (A4). Update TASKS.md evidence A1/A2/A4 only.
+JS4 Report in .agents/questions/jetson.md with numbers; log /cost or UNKNOWN.
+## F-A1c (laptop-a1, branch feat/tilt-tests)  STATUS: GO
+Tests only: delete the test-only _RT stub in tests/test_revopoint.py now that RevopointTurntable has tilt_to/tilt_home on main; add tilt_to tests with the fake client (skip when within 0.6 deg, ValueError outside [-30,30], deadband stop, STOP on stall, timeout). pytest, push, report in questions/laptop-a1.md.
+
