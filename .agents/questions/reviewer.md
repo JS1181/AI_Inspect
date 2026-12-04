@@ -44,3 +44,34 @@ Severity: H = fix before relying on results, M = fix soon, L = nit/debt.
 - L config.py:90-114 duplicates __main__.py (second CLI with --gui plus headless scan).
 - L revopoint.py:39-53 twelve tunables, two arrival tolerances, notify+read dual path (121-126, 137-157); the untested dual path is the cost.
 - L storage/base.py:116-122 _scan_dir queries the DB per frame (trivial; cache the dir).
+
+# R3 / RC1 re-check (main @ b0ab746, 2026-12-04). pytest run by reviewer: 78 passed. /cost: UNKNOWN.
+
+## FIXED (verified in code + tests)
+- storage/base.py:128-136 finalize_scan(expected_frames) fails the scan and raises ValueError on count mismatch; test_storage.py:67.
+- storage/base.py:138-141,153-161 fail_scan + status 'failed' + sidecar with partial frames and failure_reason; orchestrator/scan.py:50-56 calls it on BaseException (incl. KeyboardInterrupt); tests test_orchestrator.py:249-299, test_storage.py:116.
+- finalize/fail on unknown scan -> KeyError (storage/base.py:143-146); test_storage.py:78,126.
+- Duplicate frame no longer overwrites: plain INSERT, row before file, IntegrityError (storage/base.py:105-119); test_storage.py:83.
+- Atomic sidecar via tmp + os.replace (storage/base.py:159-161); test_storage.py:92.
+- Schema version checked on open (storage/base.py:72-78); test_storage.py:106.
+- IDs validated incl. Windows reserved names (storage/base.py:40-50,86-87); test_storage.py:99.
+- camera_id abstract property (camera/base.py:22-25) + contracts v0.2; test_orchestrator.py:226,235 uses a non-Mock MinimalCamera.
+- Always-home contract wording fixed; home skipped when turntable never connected (scan.py:30-36,59-66); tests :131,146,180,191.
+- Revopoint tests: 21 tests (tests/test_revopoint.py) cover _wrap180, wrap 345->0, stable/stop/timeout/STOP branches, shortest path, tolerance skip, notify/read fallback, chunking. Closes the H gap for _amove/rotate_to/_aquery.
+
+## STILL OPEN
+- M gui/app.py:177-187 window close mid-scan kills worker thread, no home/close/fail_scan (daemon), BLE may stay held; no cancel. Unchanged.
+- M scan.py:63 post-failure home() can still block up to 70 s (revopoint.py:243) when the turntable connected then dropped. Unchanged.
+- L revopoint.py:127-128,203-205 reconnect-without-close leaks loop/thread; connect()/close()/home()/_aconnect still untested (tests use FakeClient on _amove/rotate_to/_aquery only).
+- L storage/base.py:86-87 ids are validated in create_scan, i.e. after BLE connect + camera open + (on error) home; a bad id costs a full connect cycle. Validate at orchestrator start / GUI.
+- L Storage still concrete (no ABC/mock); ScanConfig.root unused (scan.py:18); two CLIs; no logging setup on GUI launch; unpinned deps / PYTHONPATH=src; OpenCV backend/res/flush_reads issues. All unchanged (DEBT D9, D11, D12, D8).
+- L A1 timing / A2 evidence still manual (accepted by user for A1 margin).
+- DEFERRED by user: stage/cycle/device hard-coded in GUI.
+
+## NEW (low; no regressions found)
+- L storage/base.py:128-136 + scan.py:50-56 count mismatch calls fail_scan twice (finalize then orchestrator); benign, final reason is the ValueError text.
+- L storage/base.py:138-141 fail_scan has no status guard: can flip a 'complete' scan to 'failed' if called by another caller.
+- L storage/base.py:43-44,50 id check is case-sensitive but Windows dirs are not: "Dev" and "dev" map to one folder.
+- L storage/base.py:85-95,105 failure reason exists only in scan.json, not in DB (schema v1 has no column); lost if the sidecar write fails. Frame file name uses idx but row uses meta.angle_idx; a mismatch is not rejected.
+- L storage/base.py:117-118 write_bytes failing mid-write leaves a partial PNG (row rolls back, file remains).
+No contract deviations remain between contracts v0.2 and code except Storage-as-ABC (D9).
