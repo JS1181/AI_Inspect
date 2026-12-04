@@ -38,3 +38,19 @@ def test_controller_reports_error():
     ctl = ScanController(Boom(), "d", "s")
     ctl.start()
     assert _drain(ctl)[-1] == ("error", "camera gone")
+
+
+def test_main_builds_orchestrator_from_config(tmp_path, monkeypatch):
+    import sys
+
+    import ai_inspect.__main__ as m
+
+    seen = {}
+    monkeypatch.setattr(m, "run_gui", lambda orch, dev, sess: seen.update(orch=orch, dev=dev))
+    monkeypatch.setattr(sys, "argv", ["ai_inspect", "--root", str(tmp_path)])
+    monkeypatch.delenv("AI_INSPECT_TURNTABLE", raising=False)
+    monkeypatch.delenv("AI_INSPECT_CAMERA", raising=False)
+    m.main()
+    assert type(seen["orch"].turntable).__name__ == "MockTurntable"
+    assert seen["dev"] == "device_001"
+    seen["orch"].storage.close()

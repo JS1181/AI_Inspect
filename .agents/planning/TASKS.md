@@ -10,7 +10,7 @@ Gates: fiscal check after T2/T3-T5 done and at end (T8). UNKNOWN/HOLD -> escalat
 | T4 | Camera interface + MockCamera + OpenCVCamera (webcam, buffer flush) | Backend | T1 | src/ai_inspect/camera/**, tests/test_camera.py | $10 | DONE (e083293) |
 | T5 | Storage: SQLite schema v1, per-scan folder, JSON sidecar, save_frame | Backend | T1 | src/ai_inspect/storage/**, tests/test_storage.py | $10 | DONE (e083293) |
 | T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | DONE (merged; tkinter, R3 noted; storage check_same_thread change approved by user; 17 tests pass on main) |
-| T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 | PENDING |
+| T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 | DONE (merged; 17 tests pass on main; A1 54.6/54.4/57.0 s, A2 0.10 deg, A4 offline OK; __main__ still hardcodes mocks, see below) |
 | T8 | Reviewer diff (+tech-debt register) then fiscal check, Stage 1 demo | Reviewer, Fiscal | T7 | .agents/review/** (none else) | $15 / $3 | PENDING |
 
 Parallel: T2 || (T3,T4,T5). T3-T5 have disjoint files; may share one session. Non-code files outside owned lists: PM only.
@@ -19,10 +19,10 @@ No author/reviewer overlap: Reviewer must not write src. Security, SOP, QA, UX d
 ## Acceptance (traceability)
 | Req | Criterion | Tasks | Evidence (fill on completion) |
 |---|---|---|---|
-| A1 | One click -> 24 frames ~15 deg, metadata saved, <60 s (mock test now; Thor HW run once) | T3,T5,T6,T7 | mock test test_24_frames_at_15_deg passes (tests/test_orchestrator.py); 15 tests pass total on main e083293 (11 orchestrator+camera, 4 storage); timing log and Thor HW run TBD |
-| A2 | Re-run gives same angle idx/poses; commanded vs reported pose logged | T3,T5 | mock test test_repeatable_poses_and_logging passes (tests/test_orchestrator.py); end-to-end repeat with real storage and HW TBD |
+| A1 | One click -> 24 frames ~15 deg, metadata saved, <60 s (mock test now; Thor HW run once) | T3,T5,T6,T7 | mock test test_24_frames_at_15_deg passes (tests/test_orchestrator.py); 15 tests pass total on main e083293 (11 orchestrator+camera, 4 storage); Thor HW (real Revopoint + webcam, 2026-12-04, `python -m ai_inspect.config scan`): 24 frames in 54.6 s, 54.4 s (offline), 57.0 s via GUI ScanController thread; all <60 s but margin is 3-6 s (per frame ~1.9 s: 1.35 step + 0.5 settle; includes connect + final home) |
+| A2 | Re-run gives same angle idx/poses; commanded vs reported pose logged | T3,T5 | mock test test_repeatable_poses_and_logging passes (tests/test_orchestrator.py); HW: 2 real runs, reported-vs-commanded max err 0.10 deg, run1 vs run2 reported max diff 0.10 deg; camera check: platter-marker shift between same-index frames of run1/run2 mean 0.06 px, max 0.22 px (<0.1 deg at platter edge), all 24 idx, 640x480 |
 | A3 | New camera = new adapter only; orchestrator unchanged | T3,T4 | test_camera_swap_needs_no_orchestrator_change passes (found in tests/test_orchestrator.py, not test_camera.py; verified by reading); OpenCVCamera unit-tested only, no HW |
-| A4 | Runs with no network | T6,T7 | run with network disabled: TBD (T6/T7) |
+| A4 | Runs with no network | T6,T7 | HW scan run inside `unshare -Un` (no network interfaces; curl github.com failed): 24 frames OK, 54.4 s. tkinter (Tk 8.6) opens on Thor :1; R3 tkinter result: works |
 Change control: scope/target changes go to PM; material ones to user.
 
 ## Blockers / risks
@@ -42,3 +42,5 @@ Change control: scope/target changes go to PM; material ones to user.
 - PM feeds the latest log lines to the fiscal controller at milestones (after T2, T3-T5, T8).
 - Cost note: timed polling loops were tried and dropped (not working, token cost).
 - Status 2026-12-04: T2 merged. Arithmetic only, not a measurement: 24 x (1.35 s step + 0.5 s settle) ~ 44 s, under the 60 s A1 target; real timed run is T7. T6 merged after user approved the storage/base.py check_same_thread=False edit.
+- Status 2026-12-04: T7 merged. Open: __main__.py hardcodes mocks; 3-line change to use config.build_orchestrator approved by PM, assigned to T6 owner (A2). A1 margin only 3-6 s under 60 s. Jetson PAT in ~/.git-credentials: user to revoke at end.
+- Status 2026-12-04: feat/main-config merged (18 tests pass on main). T8 reviewer started (GO).
