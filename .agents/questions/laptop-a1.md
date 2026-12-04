@@ -1,13 +1,15 @@
-# laptop-a1 report: F-A1b (branch feat/orchestrator-contract-v02, from main 814dcd8)
-Result: full suite 78 passed (3.5 s, PYTHONPATH=src). /cost: UNKNOWN. Edited only camera/**, orchestrator/**, tests/test_orchestrator.py (+ usage log, this report).
+# laptop-a1 report: T-A1 (branch feat/tilt-orchestrator, from main 4798097, contracts v0.3)
+Result: 87 passed, 1 skipped, 1 EXPECTED failure (below) with PYTHONPATH=src. /cost: UNKNOWN.
+Edited: turntable/{base,mock}.py, orchestrator/scan.py, config.py, tests/test_orchestrator.py, tests/test_revopoint.py (see 2), usage log, this report.
 
-Changes
-- camera/base.py: camera_id is an abstract property; MockCamera/OpenCVCamera expose it via _camera_id (constructor args unchanged).
-- orchestrator/scan.py: finalize_scan(scan_id, expected_frames=cfg.frames); on any error (incl. KeyboardInterrupt) after create_scan, calls storage.fail_scan(scan_id, "<ExcType>: <msg>") then re-raises; fail_scan errors are logged, never mask the original. Cleanup always runs; home() is skipped if connect() never succeeded (obs. 1), closes still run in order home -> turntable.close -> camera.close.
-- tests (+9): abstract camera_id; non-Mock Camera adapter (A3, 24 frames); finalize gets expected_frames, no fail_scan on success; fail_scan with reason on mid-scan error; fail_scan raising does not mask; KeyboardInterrupt; finalize mismatch -> fail + cleanup; camera.open failure -> no scan, no fail_scan; real Storage integration (complete sidecar with 4 frames; failed sidecar with failure_reason and 2 frames).
-- Updated: connect-failure test now asserts no home; FakeStorage gained fail_scan/expected_frames.
+Built
+- Turntable: abstract tilt_to(deg)->PoseResult and tilt_home(); MockTurntable implements both (range [-30,30] ValueError, jitter on reported tilt, tilt_deg state, calls log).
+- ScanConfig.tilts=(0.0,) default + total_frames; orchestrator per contract: per tilt tilt_to -> settle, then 24 x (rotate_to -> settle -> flush -> grab -> save_frame with flat idx = tilt_idx*frames+angle_idx, FrameMeta tilt_idx/commanded_tilt_deg/reported_tilt_deg), finalize_scan(expected_frames=len(tilts)*frames), progress (seq+1, total), fail_scan on any error. Cleanup always: tilt_home, home (only if connect succeeded), turntable.close, camera.close; each step independent, errors logged only.
+- config.py: AppConfig.tilts, env AI_INSPECT_TILTS (default "0"; production "-30,0,30"; values outside [-30,30] or unparsable -> ValueError), passed to ScanConfig, headless print uses total frames; documented in the module docstring.
+- Tests (+12): 72 frames flat idx + meta + progress + expected_frames; call order incl. final tilt_home,home; error mid-ring; tilt_to failure last ring and first ring; tilt_home failure still homes/closes; default single ring; mock tilt range/jitter; tilt methods abstract; config env parse; build_orchestrator passes tilts. Cleanup-order tests updated for tilt_home.
 
-Notes
-- If finalize_scan(expected_frames) mismatches, real Storage already calls fail_scan and raises ValueError; the orchestrator then calls fail_scan again, so the sidecar reason becomes "ValueError: scan X: N frames saved, expected M" (same facts, prefixed). Harmless.
-- Scans are marked failed only after create_scan; failures before it (connect, camera.open) create no scan row.
+Needs PM attention
+1. EXPECTED FAIL until feat/storage-v2 merges: tests/test_gui.py::test_controller_real_storage (not my file). Real v1 FrameMeta has no tilt fields, so the v0.3 orchestrator's FrameMeta(tilt_idx=...) raises TypeError against it. Merge order T-A2 then T-A1 (as planned) fixes it. My own tests patch a v2-shaped FrameMeta while the real one lacks tilt fields; the real-storage integration test (test_real_storage_complete_and_failed_sidecars) is skipped until then. Message me after storage-v2 merges and I will rerun it plus a 72-frame real-storage test.
+2. RevopointTurntable (jetson-owned, not edited) is now uninstantiable: it subclasses Turntable but has no tilt_to/tilt_home (abstract, as ordered). To keep tests/test_revopoint.py green I added a test-only _RT subclass stubbing both with NotImplementedError. J-sweep must implement them; then _RT can be deleted. Also build_turntable("revopoint") raises TypeError until J-sweep.
+3. GUI progress: on_progress now reports (seq+1, len(tilts)*frames); T-A2 owns gui total.
 Waiting for next inbox instruction.

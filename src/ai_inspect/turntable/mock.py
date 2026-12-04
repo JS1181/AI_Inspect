@@ -13,6 +13,7 @@ class MockTurntable(Turntable):
         self._rng = random.Random(seed)
         self.connected = False
         self.pose_deg = 0.0
+        self.tilt_deg = 0.0
         self.calls: list[tuple[str, float | None]] = []
 
     def connect(self) -> None:
@@ -38,3 +39,17 @@ class MockTurntable(Turntable):
         self.pose_deg = deg
         reported = deg + self._rng.uniform(-self.jitter_deg, self.jitter_deg)
         return PoseResult(commanded_deg=deg, reported_deg=reported)
+
+    def tilt_to(self, deg: float) -> PoseResult:
+        self._require()
+        if not -30 <= deg <= 30:
+            raise ValueError(f"tilt {deg} outside [-30,30]")
+        self.calls.append(("tilt_to", deg))
+        self.tilt_deg = deg
+        reported = deg + self._rng.uniform(-self.jitter_deg, self.jitter_deg)
+        return PoseResult(commanded_deg=deg, reported_deg=reported)
+
+    def tilt_home(self) -> None:
+        self._require()
+        self.calls.append(("tilt_home", None))
+        self.tilt_deg = 0.0

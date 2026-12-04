@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 
 import numpy as np
@@ -5,8 +6,29 @@ import pytest
 
 from ai_inspect.camera import Camera, CameraError, Frame, MockCamera
 from ai_inspect.orchestrator import ScanConfig, ScanOrchestrator
-from ai_inspect.storage import Storage
+from ai_inspect.storage import FrameMeta, Storage
 from ai_inspect.turntable import MockTurntable, TurntableError
+
+
+@dataclasses.dataclass(frozen=True)
+class MetaV2:
+    angle_idx: int
+    commanded_deg: float
+    reported_deg: float | None
+    timestamp: float
+    tilt_idx: int = 0
+    commanded_tilt_deg: float = 0.0
+    reported_tilt_deg: float | None = None
+
+
+HAS_V2 = "tilt_idx" in {f.name for f in dataclasses.fields(FrameMeta)}
+
+
+@pytest.fixture(autouse=True)
+def v2_meta(monkeypatch):
+    """Until storage v2 (FrameMeta tilt fields) is merged, give the orchestrator a v2-shaped FrameMeta."""
+    if not HAS_V2:
+        monkeypatch.setattr("ai_inspect.orchestrator.scan.FrameMeta", MetaV2)
 
 
 class FakeStorage:
@@ -61,7 +83,7 @@ def test_order_rotate_settle_flush_grab(monkeypatch):
     monkeypatch.setattr("ai_inspect.orchestrator.scan.time.sleep", lambda s: events.append(f"sleep{s}"))
     orch, _ = make(tt, cam, frames=2, settle_s=0.7)
     orch.run("d", "s", "pre", 0)
-    assert events == ["rot", "sleep0.7", "flush", "grab"] * 2
+    assert events == ["sleep0.7"] + ["rot", "sleep0.7", "flush", "grab"] * 2  # first sleep = tilt settle
 
 
 def test_repeatable_poses_and_logging(caplog):
@@ -131,7 +153,7 @@ class Recorder:
 def test_connect_failure_closes_everything_and_creates_no_scan():
     events = []
     tt, cam = MockTurntable(), MockCamera()
-    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(tt, "tt", ["tilt_home", "home", "close"])
     Recorder(events).wrap(cam, "cam", ["open", "close"])
     tt.connect = raiser(TurntableError("no ble"))
     orch, st = make(tt, cam)
@@ -146,20 +168,20 @@ def test_connect_failure_closes_everything_and_creates_no_scan():
 def test_camera_open_failure_homes_and_closes_turntable():
     events = []
     tt, cam = MockTurntable(), MockCamera()
-    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(tt, "tt", ["tilt_home", "home", "close"])
     Recorder(events).wrap(cam, "cam", ["close"])
     cam.open = raiser(CameraError("no webcam"))
     orch, st = make(tt, cam)
     with pytest.raises(CameraError, match="no webcam"):
         orch.run("d", "s", "pre", 0)
-    assert events == ["tt.home", "tt.close", "cam.close"]
+    assert events == ["tt.tilt_home", "tt.home", "tt.close", "cam.close"]
     assert st.created == [] and not tt.connected
 
 
 def test_rotate_failure_mid_scan_propagates_and_cleans_up():
     events = []
     tt, cam = MockTurntable(), MockCamera()
-    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(tt, "tt", ["tilt_home", "home", "close"])
     Recorder(events).wrap(cam, "cam", ["close"])
     orig, n = tt.rotate_to, {"c": 0}
 
@@ -174,29 +196,29 @@ def test_rotate_failure_mid_scan_propagates_and_cleans_up():
     with pytest.raises(TurntableError, match="connection lost"):
         orch.run("d", "s", "pre", 0)
     assert len(st.frames) == 5 and st.finalized == []
-    assert events == ["tt.home", "tt.close", "cam.close"]
+    assert events == ["tt.tilt_home", "tt.home", "tt.close", "cam.close"]
 
 
-def test_cleanup_order_on_success_is_home_then_turntable_then_camera():
+def test_cleanup_order_on_success_is_tilt_home_home_then_closes():
     events = []
     tt, cam = MockTurntable(), MockCamera()
-    Recorder(events).wrap(tt, "tt", ["home", "close"])
+    Recorder(events).wrap(tt, "tt", ["tilt_home", "home", "close"])
     Recorder(events).wrap(cam, "cam", ["close"])
     orch, st = make(tt, cam, frames=3)
     orch.run("d", "s", "pre", 0)
-    assert events == ["tt.home", "tt.close", "cam.close"]
+    assert events == ["tt.tilt_home", "tt.home", "tt.close", "cam.close"]
     assert st.finalized == ["scan_1"]
 
 
 def test_home_failure_still_closes_both_in_order():
     events = []
     tt, cam = MockTurntable(), MockCamera()
-    Recorder(events).wrap(tt, "tt", ["close"])
+    Recorder(events).wrap(tt, "tt", ["tilt_home", "close"])
     Recorder(events).wrap(cam, "cam", ["close"])
     tt.home = raiser(TurntableError("home timeout"))
     orch, _ = make(tt, cam, frames=2)
     orch.run("d", "s", "pre", 0)  # scan succeeded; cleanup errors are only logged
-    assert events == ["tt.close", "cam.close"]
+    assert events == ["tt.tilt_home", "tt.close", "cam.close"]
 
 
 # ---- contract v0.2 (F-A1b) --------------------------------------------------------
@@ -305,6 +327,7 @@ def test_camera_open_failure_creates_no_scan_so_no_fail_scan():
     assert st.created == [] and st.failed == []
 
 
+@pytest.mark.skipif(not HAS_V2, reason="needs storage v2 (FrameMeta tilt fields), T-A2")
 def test_real_storage_complete_and_failed_sidecars(tmp_path):
     import json
     real = Storage(tmp_path)
@@ -334,3 +357,154 @@ def test_real_storage_complete_and_failed_sidecars(tmp_path):
         assert len(side["frames"]) == 2
     finally:
         real.close()
+
+
+# ---- tilt sweep (contract v0.3, T-A1) ---------------------------------------------
+SWEEP = (-30.0, 0.0, 30.0)
+
+
+def test_sweep_72_frames_flat_idx_and_meta():
+    orch, st = make(frames=24, tilts=SWEEP)
+    progress = []
+    orch.run("d", "s", "pre", 0, on_progress=lambda i, n: progress.append((i, n)))
+    assert [f[1] for f in st.frames] == list(range(72))  # flat, unique
+    metas = [f[3] for f in st.frames]
+    assert [m.tilt_idx for m in metas] == [i // 24 for i in range(72)]
+    assert [m.angle_idx for m in metas] == [i % 24 for i in range(72)]
+    assert [m.commanded_deg for m in metas] == [(i % 24) * 15 for i in range(72)]
+    assert [m.commanded_tilt_deg for m in metas] == [SWEEP[i // 24] for i in range(72)]
+    assert progress[0] == (1, 72) and progress[-1] == (72, 72) and len(progress) == 72
+    assert st.expected == [72] and st.finalized == ["scan_1"] and st.failed == []
+
+
+def test_sweep_call_order_tilt_settle_rings_then_home(monkeypatch):
+    events = []
+    tt, cam = MockTurntable(), MockCamera()
+
+    def spy(obj, name, with_arg):
+        orig = getattr(obj, name)
+
+        def f(*a, **k):
+            events.append(f"{name}{a[0]}" if with_arg else name)
+            return orig(*a, **k)
+        setattr(obj, name, f)
+
+    for n in ("tilt_to", "rotate_to"):
+        spy(tt, n, True)
+    for n in ("tilt_home", "home"):
+        spy(tt, n, False)
+    for n in ("flush", "grab"):
+        spy(cam, n, False)
+    monkeypatch.setattr("ai_inspect.orchestrator.scan.time.sleep", lambda s: events.append("sleep"))
+    orch, _ = make(tt, cam, frames=2, tilts=(-30.0, 30.0), settle_s=0.1)
+    orch.run("d", "s", "pre", 0)
+
+    def ring(t):
+        return [f"tilt_to{t}", "sleep", "rotate_to0.0", "sleep", "flush", "grab",
+                "rotate_to180.0", "sleep", "flush", "grab"]
+    assert events == ring(-30.0) + ring(30.0) + ["tilt_home", "home"]
+
+
+def test_sweep_error_mid_ring_fails_scan_and_cleans_up():
+    tt, cam = MockTurntable(), MockCamera()
+    orig, n = tt.rotate_to, {"c": 0}
+
+    def flaky(deg):
+        n["c"] += 1
+        if n["c"] == 30:  # tilt ring 1, angle 5
+            raise TurntableError("stall")
+        return orig(deg)
+
+    tt.rotate_to = flaky
+    orch, st = make(tt, cam, tilts=SWEEP)
+    with pytest.raises(TurntableError):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.frames) == 29 and st.finalized == [] and "stall" in st.failed[0][1]
+    assert tt.calls[-2:] == [("tilt_home", None), ("home", None)]
+    assert not tt.connected and not cam.is_open
+
+
+def test_tilt_to_failure_on_last_ring_cleans_up_and_fails_scan():
+    tt, cam = MockTurntable(), MockCamera()
+    orig = tt.tilt_to
+
+    def tilt(d):
+        if d == 30.0:
+            raise TurntableError("tilt jam")
+        return orig(d)
+
+    tt.tilt_to = tilt
+    orch, st = make(tt, cam, tilts=SWEEP)
+    with pytest.raises(TurntableError, match="tilt jam"):
+        orch.run("d", "s", "pre", 0)
+    assert len(st.frames) == 48 and len(st.failed) == 1
+    assert tt.calls[-2:] == [("tilt_home", None), ("home", None)]
+    assert not tt.connected and not cam.is_open
+
+
+def test_first_tilt_failure_leaves_no_frames():
+    tt = MockTurntable()
+    tt.tilt_to = raiser(TurntableError("jam"))
+    orch, st = make(tt, tilts=SWEEP)
+    with pytest.raises(TurntableError):
+        orch.run("d", "s", "pre", 0)
+    assert st.frames == [] and len(st.failed) == 1 and not tt.connected
+
+
+def test_tilt_home_failure_still_homes_and_closes():
+    tt, cam = MockTurntable(), MockCamera()
+    tt.tilt_home = raiser(TurntableError("no tilt feedback"))
+    orch, st = make(tt, cam, frames=2, tilts=(30.0,))
+    orch.run("d", "s", "pre", 0)  # scan itself succeeded
+    assert tt.calls[-1] == ("home", None) and not tt.connected and not cam.is_open
+    assert st.finalized == ["scan_1"]
+
+
+def test_default_is_single_ring_at_zero_tilt():
+    orch, st = make()
+    orch.run("d", "s", "pre", 0)
+    assert len(st.frames) == 24 and st.expected == [24]
+    assert {f[3].commanded_tilt_deg for f in st.frames} == {0.0}
+
+
+def test_mock_tilt_range_and_jitter():
+    tt = MockTurntable(jitter_deg=0.1, seed=3)
+    tt.connect()
+    r = tt.tilt_to(-30.0)
+    assert r.commanded_deg == -30.0 and abs(r.reported_deg + 30.0) <= 0.1 and tt.tilt_deg == -30.0
+    for bad in (-30.1, 31):
+        with pytest.raises(ValueError):
+            tt.tilt_to(bad)
+    tt.tilt_home()
+    assert tt.tilt_deg == 0.0
+
+
+def test_turntable_tilt_methods_are_abstract():
+    from ai_inspect.turntable import Turntable
+
+    class NoTilt(Turntable):
+        def connect(self): ...
+        def close(self): ...
+        def home(self): ...
+        def rotate_to(self, deg): ...
+
+    with pytest.raises(TypeError):
+        NoTilt()
+
+
+def test_config_tilts_env():
+    from ai_inspect.config import load_config
+
+    assert load_config({}).tilts == (0.0,)
+    assert load_config({"AI_INSPECT_TILTS": "-30,0,30"}).tilts == (-30.0, 0.0, 30.0)
+    for bad in ("45", "abc", "-31,0"):
+        with pytest.raises(ValueError):
+            load_config({"AI_INSPECT_TILTS": bad})
+
+
+def test_build_orchestrator_passes_tilts(tmp_path):
+    from ai_inspect.config import AppConfig, build_orchestrator
+
+    orch = build_orchestrator(AppConfig(tilts=SWEEP, root=tmp_path))
+    assert orch.cfg.tilts == SWEEP and orch.cfg.total_frames == 72
+    orch.storage.close()
