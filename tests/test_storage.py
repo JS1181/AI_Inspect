@@ -62,3 +62,67 @@ def test_reuse_device_session_and_reopen(tmp_path):
 def test_unknown_scan(st):
     with pytest.raises(KeyError):
         st.save_frame("nope", 0, np.zeros((2, 2, 3), np.uint8), FrameMeta(0, 0, None, 0))
+
+
+def test_finalize_expected_frames_mismatch(st, tmp_path):
+    sid = _scan(st, n=3)
+    with pytest.raises(ValueError):
+        st.finalize_scan(sid, expected_frames=24)
+    side = json.loads((tmp_path / "dev1" / "sess1" / sid / "scan.json").read_text())
+    assert side["scan"]["status"] == "failed"
+    assert "3 frames saved, expected 24" in side["scan"]["failure_reason"]
+    st.finalize_scan(sid, expected_frames=3)  # matching count completes
+    assert st._db.execute("SELECT status FROM scan").fetchone()[0] == "complete"
+
+
+def test_finalize_unknown_scan_keyerror(st):
+    with pytest.raises(KeyError):
+        st.finalize_scan("nope")
+
+
+def test_duplicate_frame_rejected_and_file_kept(st, tmp_path):
+    sid = _scan(st, n=1)
+    p = tmp_path / "dev1" / "sess1" / sid / "frame_00.png"
+    before = p.read_bytes()
+    with pytest.raises(sqlite3.IntegrityError):
+        st.save_frame(sid, 0, np.full((8, 8, 3), 99, np.uint8), FrameMeta(0, 0.0, None, 1.0))
+    assert p.read_bytes() == before
+
+
+def test_sidecar_atomic_no_tmp_left(st, tmp_path):
+    sid = _scan(st)
+    st.finalize_scan(sid)
+    assert not list((tmp_path / "dev1" / "sess1" / sid).glob("*.tmp"))
+
+
+@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\b", "../x", "C:", "con", "x.", " a", "a:b"])
+def test_unsafe_ids_rejected(st, bad):
+    with pytest.raises(ValueError):
+        st.create_scan(bad, "s", "x", 0, "c")
+    with pytest.raises(ValueError):
+        st.create_scan("d", bad, "x", 0, "c")
+
+
+def test_schema_version_mismatch_on_open(tmp_path):
+    Storage(tmp_path).close()
+    db = sqlite3.connect(tmp_path / "ai_inspect.db")
+    db.execute("UPDATE schema_version SET version=99")
+    db.commit()
+    db.close()
+    with pytest.raises(RuntimeError):
+        Storage(tmp_path)
+
+
+def test_fail_scan_keeps_partial_frames(st, tmp_path):
+    sid = _scan(st, n=2)
+    st.fail_scan(sid, "camera gone")
+    side = json.loads((tmp_path / "dev1" / "sess1" / sid / "scan.json").read_text())
+    assert side["scan"]["status"] == "failed"
+    assert side["scan"]["failure_reason"] == "camera gone"
+    assert [f["angle_idx"] for f in side["frames"]] == [0, 1]
+    assert st._db.execute("SELECT status FROM scan").fetchone()[0] == "failed"
+
+
+def test_fail_scan_unknown_keyerror(st):
+    with pytest.raises(KeyError):
+        st.fail_scan("nope", "x")
