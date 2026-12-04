@@ -51,7 +51,7 @@ class Storage:
     def __init__(self, root: Path | str):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.root / DB_NAME)
+        self._db = sqlite3.connect(self.root / DB_NAME, check_same_thread=False)  # GUI scans run in a worker thread; one scan at a time
         self._db.row_factory = sqlite3.Row
         self._db.executescript(_DDL)
         if self._db.execute("SELECT 1 FROM schema_version").fetchone() is None:
