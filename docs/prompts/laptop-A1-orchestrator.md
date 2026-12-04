@@ -20,4 +20,5 @@ Rules:
 - Keep context small; stop when tests pass.
 - At the end: run pytest, commit with clear messages, push the branch, report what you built and test results.
 - Usage reporting: every 15 min and at each milestone/commit, run /cost and write one line to .agents/usage/<your-branch>.log as `<UTC time> <session> <$ or tokens observed>` (commit and push it). If /cost is unavailable write UNKNOWN. Never estimate. The PM feeds these lines to the fiscal controller.
+- Check-in: every 60 s run `git fetch` and re-read .agents/planning/TASKS.md and any .agents/inbox/*.md for PM instructions; obey them. Append the /cost line to your usage log at each check-in; commit and push it every 15 min and at each milestone.
 ```
