@@ -34,8 +34,10 @@ official app.
 | `+CT,TOZERO;` | return to power-on zero (community) | not used |
 | `+QT,CHANGEANGLE;` | → `+DATA=<deg>;` rotation counter | yes |
 | `+QT,TURNSPEED;` | → `+DATA=17.5,90.0,2.0;` | yes (does **not** reflect writes) |
-| `+CR,TILTVALUE=<d>;` | tilt absolute, -30..30 deg (community) | not used |
-| `+QR,TILTVALUE;` / `+QR,TILTSPEED;` | → `+DATA=0.3;` / `+DATA=6.8,90.0,1.0;` | yes (query only) |
+| `+CR,TILTVALUE=<d>;` | tilt **absolute**, -30..30 deg, 0.1 deg resolution | yes (T9, 2026-12-04) |
+| `+QR,TILTVALUE;` | → `+DATA=5.1;` current tilt | yes |
+| `+QR,TILTSPEED;` | → `+DATA=6.8,90.0,1.0;` | yes (query only; speed not changed) |
+| `+CR,TOZERO;` / `+CR,STOP;` | tilt to boot zero / stop | TOZERO yes (same result as TILTVALUE=0); STOP error path only |
 
 ## Position model (driver)
 - No "motion done" message: completion = poll `+QT,CHANGEANGLE;` until within 0.15 deg of target
@@ -74,3 +76,15 @@ pip install -e ".[ble]"
 python scripts/ble_spike.py scan | gatt | query
 python scripts/ble_spike.py step --repeats 3 [--address F4:BB:00:C6:2F:85]
 ```
+
+## Tilt axis (T9, verified on our unit 2026-12-04; empty platter)
+- Driver: `RevopointTurntable.tilt_to(deg) -> PoseResult` (range [-30, 30], else ValueError) and `tilt_home()`; completion by
+  polling `+QR,TILTVALUE;` (reply via notify ~0.24 s). Arrival = within 0.15 deg, or axis stopped within `tilt_tol_deg` (0.6).
+  Already within 0.6 deg of target = no command (firmware does not move inside its deadband; a 0 -> 0.5 re-command just times out).
+- Range verified in 5 deg steps, -30 -> +30 -> -30 -> 0: every step landed within 0.1 deg of command (full range accepted, no firmware rejection).
+- Zero deadband: returns to 0 settle at **0.3-0.5** deg when approached from + and **0.2-0.3** from -, for both `TILTVALUE=0` and `TOZERO`. Reported 0 readings spread up to 0.5 deg; camera shows <=0.2 px shift between approach sides (crude check, ~<=1 deg).
+- Timing (3 cycles of 0 -> +-15 -> +-30 -> 0): 15 deg move **2.6 s** (n=12, 2.34-2.9), 30 deg return **4.6 s**; 5 deg step ~1.9 s. Slower than rotation (1.35 s per 15 deg). Tilt speed left at firmware default (`TILTSPEED` 6.8, documented max 6.62; not tuned).
+- Repeatability over 3 cycles (reported - commanded): +-15 spread 0.0-0.1 deg, +-30 spread 0.1 deg, 0 spread 0.5 deg (approach-side hysteresis).
+- Independence: rotation at tilt +30 and -30 behaves exactly as at 0 (1.35 s per 15 deg, tilt reading unchanged); tilt and rotate
+  commands sent back to back **run concurrently** (rotation finished at 30.0 while tilt was still moving to 20). The driver keeps them sequential.
+- Camera framing: at +30 the platter fills the frame and tops out of it; at -30 it is nearly edge-on. Check camera position before a 3-ring sweep.

@@ -6,3 +6,14 @@
 - A4: scan ran with no network (unshare -Un), OK. R3: tkinter works on Thor; PySide6 6.12.1 resolves to aarch64 wheels in pip dry-run (not installed/tested).
 - Deps added: opencv-python 5.1.0 installed in venv (already in pyproject). bleak 3.1.0, dbus-fast 5.2.0. Reserve: not used. Credentials: PAT stored in ~/.git-credentials on this Jetson (user-approved); user should revoke it when done.
 - /cost: UNKNOWN.
+
+# jetson -> PM: T9 tilt spike results (2026-12-04, branch feat/tilt-spike) — K1-K4 done
+- K1 verified: `+CR,TILTVALUE=<d>;` is ABSOLUTE; full range -30..+30 accepted in 5 deg steps (up, down, negative, back); every step within 0.1 deg of command; no firmware rejection, no stalls. `+QR,TILTVALUE;` works. Camera frames confirm physical tilt (+30 toward camera, -30 near edge-on).
+- K2 timing: 15 deg move 2.6 s (n=12, 2.34-2.9), 30 deg return 4.6 s (up to 5.2), 5 deg step ~1.9 s. Slower than rotate. Settle = orchestrator job (settle_s) as usual. Tilt speed not tuned (default 6.8).
+- Repeatability (3 cycles, reported-commanded): +-15 and +-30 spread <=0.1 deg; tilt 0 has ~0.5 deg reading hysteresis (0.2-0.3 from the - side, 0.3-0.5 from the + side), firmware deadband; TOZERO same. Camera shows <=0.2 px shift (crude).
+- Independence: rotation at tilt +-30 behaves identically (1.35 s/15 deg, tilt unchanged). Tilt and rotate commands sent back to back run concurrently on the device; driver keeps them sequential.
+- K3: added `RevopointTurntable.tilt_to(deg) -> PoseResult`, `tilt_home()`, `current_tilt()` (additive; rotate_to untouched; ValueError outside [-30,30]; skips command when already within 0.6 deg of target, since a 0.5 -> 0 command makes the firmware sit still). tilt_to is NOT in base.py yet (T-A1 owns that): driver methods will satisfy the abstract ones once added. Defaults: tilt_tol_deg 0.6, tilt_timeout_s 20.
+- Sweep estimate for J-sweep: tilt transitions ~ -30 start (home 0 -> -30: 4.6 s), -30->0 4.6, 0->+30 4.6, back to 0 4.6 = ~18 s; three rings of 24 x (1.35 + 0.5 settle + grab) ~ 3 x 46 = ~138 s; total ~156-165 s vs 180 s target. TIGHT; levers: settle_s, tilt order (-30,0,30 then home costs a 30 deg return).
+- RISK for the sweep: camera framing. At tilt +30 the platter fills the frame and leaves the top; at -30 it is nearly edge-on. Camera position/FOV (currently low and close, 640x480) likely needs adjusting before a 3-ring scan is useful. Not a contract issue.
+- Tests: tilt_to has no unit tests (tests/** not mine). Existing 78 tests pass. Suggest laptop-a1 add fake-client tests (stopped-in-deadband, skip-when-within-tol, out-of-range ValueError, STOP on stall).
+- /cost: UNKNOWN. Reserve unused.
