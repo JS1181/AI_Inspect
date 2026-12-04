@@ -9,7 +9,7 @@ Gates: fiscal check after T2/T3-T5 done and at end (T8). UNKNOWN/HOLD -> escalat
 | T3 | Turntable interface + MockTurntable + ScanOrchestrator (rotate->settle->flush->grab x24, pose cmd vs reported log) | Backend | T1 | src/ai_inspect/turntable/{base,mock}.py, src/ai_inspect/orchestrator/**, tests/test_orchestrator.py | $25 | DONE (e083293) |
 | T4 | Camera interface + MockCamera + OpenCVCamera (webcam, buffer flush) | Backend | T1 | src/ai_inspect/camera/**, tests/test_camera.py | $10 | DONE (e083293) |
 | T5 | Storage: SQLite schema v1, per-scan folder, JSON sidecar, save_frame | Backend | T1 | src/ai_inspect/storage/**, tests/test_storage.py | $10 | DONE (e083293) |
-| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | IN PROGRESS (A2, worktree AI_Inspect_A2, branch feat/gui; also removing scan.py FrameMeta fallback) |
+| T6 | Minimal GUI: one Scan button + progress, calls orchestrator only (PySide6 if Thor wheels OK, else tkinter; record R3 result) | Backend | T3,T4,T5 | src/ai_inspect/gui/**, src/ai_inspect/__main__.py | $15 | DONE (merged; tkinter, R3 noted; storage check_same_thread change approved by user; 17 tests pass on main) |
 | T7 | Integration: wire RevopointTurntable, config select mock/real, README, one manual HW run + timing | Backend | T2,T6 | README.md, src/ai_inspect/config.py | $5 | PENDING |
 | T8 | Reviewer diff (+tech-debt register) then fiscal check, Stage 1 demo | Reviewer, Fiscal | T7 | .agents/review/** (none else) | $15 / $3 | PENDING |
 
@@ -41,4 +41,4 @@ Change control: scope/target changes go to PM; material ones to user.
 - Log /cost (or UNKNOWN, never estimate) to .agents/usage/<branch>.log at each check-in; push every 15 min and at milestones.
 - PM feeds the latest log lines to the fiscal controller at milestones (after T2, T3-T5, T8).
 - Cost note: timed polling loops were tried and dropped (not working, token cost).
-- Status 2026-12-04: T2 merged. Arithmetic only, not a measurement: 24 x (1.35 s step + 0.5 s settle) ~ 44 s, under the 60 s A1 target; real timed run is T7. T6 (feat/gui) not merged: it edits storage/base.py (check_same_thread=False), outside T6 owned files -> awaiting user decision.
+- Status 2026-12-04: T2 merged. Arithmetic only, not a measurement: 24 x (1.35 s step + 0.5 s settle) ~ 44 s, under the 60 s A1 target; real timed run is T7. T6 merged after user approved the storage/base.py check_same_thread=False edit.
