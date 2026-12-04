@@ -32,3 +32,11 @@ F-A1b (after F-A1, same branch OK; after F-A2 is merged): camera/base.py make ca
 
 ## Reviewer R3 (re-check, GO)
 RC1 git pull main (78 tests pass). Verify the H/M findings from your first report that were fixed: storage hardening, fail_scan, camera_id, always-home, revopoint tests. Findings only: list fixed / still open / new regressions, file:line. Update .agents/planning/DEBT.md. Report in .agents/questions/reviewer.md. Edit nothing else.
+
+## Queue: jetson (T9 tilt spike)  STATUS: GO (needs user nudge to wake)
+Branch feat/tilt-spike from main. Owned: src/ai_inspect/turntable/revopoint.py (additive only: tilt_to), docs/ble_protocol.md, scripts/ble_spike.py, usage log. No contract/base.py edits (PM does that).
+K1 Verify on our unit: `+CR,TILTVALUE=<d>;` absolute tilt (community says -30..30 deg, unverified). Query `+QR,TILTVALUE;` / `+QR,TILTSPEED;`. Move in small increments first (5 deg), watch for stalls; payload on the platter must be lightly loaded and clear of the tilt arc. Do not exceed +/-30 or any limit the firmware rejects.
+K2 Measure: time per tilt step (e.g. 0 -> 15 -> 30 -> 0 and negative), settle time, whether rotate and tilt can be commanded independently, reported vs commanded tilt, repeatability over 3 cycles, behaviour after rotate at non-zero tilt.
+K3 Add additive `RevopointTurntable.tilt_to(deg) -> float|None (reported)` and `tilt_home()`, no change to rotate_to behaviour. Document in docs/ble_protocol.md.
+K4 Push, report numbers in .agents/questions/jetson.md, log /cost or UNKNOWN. Do NOT run a full scan sweep until PM issues contracts v0.3.
+

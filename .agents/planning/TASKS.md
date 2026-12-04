@@ -46,3 +46,4 @@ Change control: scope/target changes go to PM; material ones to user.
 - Status 2026-12-04: feat/main-config merged (18 tests pass on main). T8 reviewer started (GO).
 - Decisions 2026-12-04 (user): contracts v0.2 approved (fail_scan/failed status, Camera.camera_id, always-home). DEFERRED to Stage 2: operator input for device/stage/cycle (reviewer M, GUI hardcodes baseline/cycle 0), A1 margin/settle_s tuning (3-6 s margin accepted).
 - Status 2026-12-04: fix round F merged (storage hardening, fail_scan, camera_id, always-home, +revopoint/orchestrator tests); 78 tests pass on main. Jetson HW re-run after these code changes not yet done (A1/A2/A4 numbers pre-date them).
+- 2026-12-04 user request: sweep the turntable tilt axis as well as rotation. New scope vs Stage 1 intake. T9 (Jetson tilt spike) queued; contracts v0.3 + orchestrator/storage changes pending user answers on tilt levels, frame count, time target.
