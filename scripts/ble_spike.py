@@ -4,6 +4,7 @@
   python scripts/ble_spike.py scan                 # list BLE devices, highlight turntable
   python scripts/ble_spike.py gatt                 # enumerate services/characteristics
   python scripts/ble_spike.py query                # read angle/speed/tilt (no motion)
+  python scripts/ble_spike.py tilt [--repeats N]  # tilt 0 -> +-15 -> +-30 -> 0 (platter must be clear)
   python scripts/ble_spike.py step [--repeats N] [--step 15] [--speed S]
                                                    # step-and-settle 0..360, back to 0
 Needs: pip install -e ".[ble]"   (bleak, BlueZ on Linux). Only one BLE client at a time.
@@ -105,9 +106,26 @@ def cmd_step(args) -> None:
         tt.close()
 
 
+def cmd_tilt(args) -> None:
+    tt = RevopointTurntable(address=args.address)
+    tt.connect()
+    try:
+        tt.tilt_home()
+        for r in range(args.repeats):
+            for t in (15.0, 30.0, 0.0, -15.0, -30.0, 0.0):
+                t0 = time.monotonic()
+                p = tt.tilt_to(t)
+                print(f"run{r} tilt cmd={t:6.1f} rep={p.reported_deg:6.2f} {time.monotonic() - t0:5.2f}s")
+    finally:
+        try:
+            tt.tilt_home()
+        finally:
+            tt.close()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["scan", "gatt", "query", "step"])
+    ap.add_argument("cmd", choices=["scan", "gatt", "query", "step", "tilt"])
     ap.add_argument("--address", help="BLE address (skip name scan)")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--step", type=float, default=15.0)
@@ -115,6 +133,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "step":
         cmd_step(args)
+    elif args.cmd == "tilt":
+        cmd_tilt(args)
     else:
         asyncio.run({"scan": cmd_scan, "gatt": cmd_gatt, "query": cmd_query}[args.cmd](args))
 

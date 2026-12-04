@@ -23,6 +23,7 @@ from ai_inspect.turntable.base import PoseResult, Turntable, TurntableError
 DEFAULT_NAME = "REVO_DUAL_AXIS_TABLE"
 SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb"
 CHAR_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb"
+TILT_MIN, TILT_MAX = -30.0, 30.0  # community-documented firmware range (verified on our unit)
 _CHUNK = 20  # bytes per write; the official app splits commands at 20 bytes (default MTU)
 _DATA_RE = re.compile(r"\+DATA=([-+]?\d+(?:\.\d+)?)")
 
@@ -50,6 +51,9 @@ class RevopointTurntable(Turntable):
         scan_timeout_s: float = 10.0,
         reply_delay_s: float = 0.05,
         reply_timeout_s: float = 1.0,
+        tilt_tol_deg: float = 0.6,
+        tilt_arrive_tol_deg: float = 0.15,
+        tilt_timeout_s: float = 20.0,
     ) -> None:
         self.address = address
         self.name = name
@@ -63,9 +67,13 @@ class RevopointTurntable(Turntable):
         self.scan_timeout_s = scan_timeout_s
         self.reply_delay_s = reply_delay_s
         self.reply_timeout_s = reply_timeout_s
+        self.tilt_tol_deg = tilt_tol_deg
+        self.tilt_arrive_tol_deg = tilt_arrive_tol_deg
+        self.tilt_timeout_s = tilt_timeout_s
         self._notify = False
         self._replies: asyncio.Queue[bytes] | None = None
         self._pos: float | None = None  # cached cumulative counter (only one BLE client allowed)
+        self._tilt: float | None = None  # cached tilt reading
         self._client: Any = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -198,6 +206,45 @@ class RevopointTurntable(Turntable):
                 await self._awrite("+CT,STOP;")
                 raise TurntableError(f"move timeout at {a:.1f}, target {target:.1f}")
 
+    async def _atilt(self) -> float:
+        reply = await self._aquery("+QR,TILTVALUE;")
+        m = _DATA_RE.search(reply)
+        if m is None:
+            raise TurntableError(f"unexpected tilt reply: {reply!r}")
+        return float(m.group(1))
+
+    async def _atilt_move(self, start: float, target: float) -> float:
+        """Absolute tilt move; poll the tilt reading until it arrives or the motor stops.
+
+        The firmware has ~0.2-0.5 deg of deadband near 0 (returns land on 0.3-0.5), so a stopped
+        axis within ``tilt_tol_deg`` of target counts as arrived.
+        """
+        await self._awrite(f"+CR,TILTVALUE={target:.1f};")
+        t0 = time.monotonic()
+        last = start
+        stable = 0
+        moved = False
+        while True:
+            await asyncio.sleep(self.poll_s)
+            a = await self._atilt()
+            elapsed = time.monotonic() - t0
+            moved = moved or abs(a - start) > 0.15
+            stable = stable + 1 if abs(a - last) < 0.05 else 0
+            last = a
+            err = abs(a - target)
+            if err <= self.tilt_arrive_tol_deg:
+                return a
+            if moved and stable >= self.stable_reads:  # axis stopped
+                if err <= self.tilt_tol_deg:
+                    return a
+                await self._awrite("+CR,STOP;")
+                raise TurntableError(f"tilt stopped at {a:.1f}, target {target:.1f}")
+            if not moved and elapsed > self.start_timeout_s:
+                raise TurntableError(f"no tilt motion within {self.start_timeout_s}s (reading {a:.1f})")
+            if elapsed > self.tilt_timeout_s:
+                await self._awrite("+CR,STOP;")
+                raise TurntableError(f"tilt timeout at {a:.1f}, target {target:.1f}")
+
     # ---- Turntable contract --------------------------------------------------
     def connect(self) -> None:
         if self._client is not None:
@@ -221,6 +268,7 @@ class RevopointTurntable(Turntable):
                 pass
         self._client = None
         self._pos = None
+        self._tilt = None
         self._stop_loop()
 
     def current_angle(self) -> float:
@@ -244,3 +292,25 @@ class RevopointTurntable(Turntable):
         self._pos = final
         # reported expressed next to commanded (e.g. 0 -> -0.1, not 359.9)
         return PoseResult(commanded_deg=deg, reported_deg=round(deg + _wrap180(final - deg), 2))
+
+    # ---- tilt axis (additive; independent of rotate_to) ----------------------
+    def current_tilt(self) -> float:
+        """Tilt reading in degrees; refreshes the cache."""
+        self._tilt = self._run(self._atilt(), timeout=5)
+        return self._tilt
+
+    def tilt_to(self, deg: float) -> PoseResult:
+        """Absolute tilt in [-30, 30] deg; blocks until the axis arrives."""
+        if not TILT_MIN <= deg <= TILT_MAX:
+            raise ValueError(f"tilt deg must be in [{TILT_MIN}, {TILT_MAX}], got {deg}")
+        cur = self._tilt if self._tilt is not None else self.current_tilt()
+        if abs(deg - cur) <= self.tilt_tol_deg:
+            final = cur  # already there (firmware will not move inside its deadband)
+        else:
+            self._tilt = None  # unknown until the move completes
+            final = self._run(self._atilt_move(cur, deg), timeout=self.tilt_timeout_s + 10)
+        self._tilt = final
+        return PoseResult(commanded_deg=deg, reported_deg=round(final, 2))
+
+    def tilt_home(self) -> None:
+        self.tilt_to(0.0)
